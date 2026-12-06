@@ -24,7 +24,7 @@ Strings/
 │   ├── ExpandAroundCenter            ⏳ planned
 │   └── ManachersAlgorithm            ⏳ planned
 ├── Similarity/
-│   ├── HammingDistance               ⏳ planned
+│   ├── HammingDistance               ✅ implemented
 │   ├── JaroSimilarity                ⏳ planned
 │   └── JaroWinklerSimilarity         ⏳ planned
 ├── Transformation/
@@ -464,31 +464,90 @@ alphabet (`'ab'`), which produces many palindromes.
 Unlike `LevenshteinDistance` (already in the library, `src/Algorithmes/LevenshteinDistance.php`),
 these measures don't count insertions or deletions.
 
-### 3.1 HammingDistance — ⏳ planned
+### 3.1 HammingDistance — ✅ implemented
+
+`Zack\PhpDsAlgo\Algorithmes\Strings\HammingDistance` (`src/Algorithmes/Strings/HammingDistance.php`).
+It lives directly in `Strings/`, like `KMP` and `NaiveAlgorithmPatternSearch`, not in a
+`Similarity/` sub-folder.
 
 **Definition.** For two strings of **equal length**, the number of positions where they
-differ.
+differ. Only substitutions count, which is why the lengths must match.
 
 ```
 karolin
 kathrin   →  distance 3  (r/t, o/h, l/r)
 ```
 
+**How the implementation works.** It checks that both strings have the same `strlen()`,
+then walks both with one index and counts the positions where `$textOne[$i] !== $textTwo[$i]`.
+
 **Complexity.** O(n) time, O(1) space.
 
-**Edge cases.** Unequal lengths → throw `InvalidArgumentException` (Hamming distance is
-undefined there; use Levenshtein instead). Two empty strings → `0`. Decide and document
-byte vs. character comparison.
-
-**Variants worth exposing.** Bitwise Hamming distance between two integers
-(`popcount(a ^ b)`) — the same idea, used in error-correcting codes.
-
-**Suggested API.**
+**API.**
 
 ```php
-HammingDistance::distance(string $a, string $b): int
+HammingDistance::run(string $textOne, string $textTwo): int
+```
+
+```php
+HammingDistance::run('karolin', 'kathrin'); // 3
+HammingDistance::run('1011101', '1001001'); // 2
+HammingDistance::run('', '');               // 0
+HammingDistance::run('abc', 'abcd');        // throws InvalidArgumentException
+```
+
+**Behavior and edge cases.**
+
+- Unequal lengths → `InvalidArgumentException` (`"Both strings must have the same length."`).
+  Hamming distance is undefined there; use `LevenshteinDistance` instead.
+- Two empty strings → `0`.
+- Case-sensitive: `run('Hello', 'hello')` is `1`.
+- The result is symmetric: `run(a, b) === run(b, a)`.
+- **Byte-based**, like the rest of `Strings/`: lengths are byte lengths and each byte is
+  compared on its own. So `run('café', 'cafe')` throws (5 bytes vs. 4), and
+  `run('é', 'è')` is `1`, not because one character differs but because only the second
+  of their two UTF-8 bytes differs (`C3 A9` vs. `C3 A8`).
+
+**Tests.** `tests/Unit/Algorithmes/Strings/HammingDistanceTest.php`.
+
+#### Bitwise distance — `bitDistance()`
+
+The same idea applied to the bits of two integers: the number of bit positions where
+they differ. Used in error-correcting codes and for comparing hashes and bit masks.
+
+```php
 HammingDistance::bitDistance(int $a, int $b): int
 ```
+
+```php
+HammingDistance::bitDistance(5, 6);   // 2   (101 vs 110)
+HammingDistance::bitDistance(1, 4);   // 2   (001 vs 100)
+HammingDistance::bitDistance(0, 255); // 8
+HammingDistance::bitDistance(-1, 0);  // 64  (on 64-bit PHP)
+```
+
+**How it works.** Converts both integers with `decbin()`, left-pads the shorter result
+with zeros to the same length, and passes both strings to `run()`. The padding is
+required: `decbin()` drops leading zeros, so `1` (`"1"`) and `2` (`"10"`) would
+otherwise have different lengths and `run()` would throw.
+
+**Behavior.**
+
+- Equal integers → `0`. Never throws.
+- Symmetric: `bitDistance(a, b) === bitDistance(b, a)`.
+- Always equal to the number of set bits in `$a ^ $b`.
+- Negative integers are compared in two's complement, as `decbin()` returns them: always
+  `PHP_INT_SIZE * 8` bits (64 on 64-bit PHP). So a negative number paired with a small
+  positive one usually gives a large distance: `bitDistance(-1, 5)` is `62`.
+
+**Complexity.** O(w) time and space, where `w` is the binary length of the larger
+integer (at most `PHP_INT_SIZE * 8`).
+
+**Tests.** Covered in `tests/Unit/Algorithmes/Strings/HammingDistanceTest.php`, including
+a check against the set-bit count of `$a ^ $b` on 300 random pairs.
+
+**Possible addition.** A character-level variant of `run()` using `mb_str_split()` for
+UTF-8 input.
 
 ---
 
