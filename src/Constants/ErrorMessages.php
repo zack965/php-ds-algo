@@ -7,4 +7,7 @@ class ErrorMessages
     const LINKEDLIST_IS_EMPTY = "Linkedlist is empty";
     const INDEX_OUT_OF_BOUND = "Index out of bounds";
     const NO_NODE_WITH_THIS_VALUE = "No node with this value";
+    const RLE_ODD_LENGTH = "Invalid encoded string: the input length must be even.";
+    const RLE_NON_NUMERIC_COUNT = "Invalid encoded string: expected a numeric repetition count at position %d.";
+    const RLE_INVALID_CHARACTERS = "Invalid encoded string: invalid characters.";
 }

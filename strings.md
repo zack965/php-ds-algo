@@ -28,7 +28,7 @@ Strings/
 │   ├── JaroSimilarity                ⏳ planned
 │   └── JaroWinklerSimilarity         ⏳ planned
 ├── Transformation/
-│   ├── RunLengthEncoding             ⏳ planned
+│   ├── RunLengthEncoding             ✅ implemented
 │   ├── BurrowsWheelerTransform       ⏳ planned
 │   └── StringReversal                ⏳ planned
 └── Indexing/
@@ -53,7 +53,7 @@ Strings/
 | Hamming | Similarity | — | O(n) | O(1) |
 | Jaro | Similarity | — | O(|a|·|b|) | O(|a| + |b|) |
 | Jaro-Winkler | Similarity | — | O(|a|·|b|) | O(|a| + |b|) |
-| Run-Length Encoding | Transformation | — | O(n) | O(n) |
+| Run-Length Encoding | Transformation | — | decode O(n + m); encode O(n²) worst (see §4.1) | O(m) |
 | Burrows-Wheeler | Transformation | — | O(n² log n) naive, O(n log n) via suffix array | O(n) |
 | String Reversal | Transformation | — | O(n) | O(n) |
 | Trie | Indexing | O(Σ|wᵢ|) build | O(m) | O(Σ|wᵢ|·σ) |
@@ -616,35 +616,121 @@ JaroWinklerSimilarity::similarity(
 
 ## 4. Transformation
 
-### 4.1 RunLengthEncoding — ⏳ planned
+### 4.1 RunLengthEncoding — ✅ implemented
 
-**Idea.** Replace each run of repeated characters with the character and its count.
+`Zack\PhpDsAlgo\Algorithmes\Strings\RunLengthEncoding` (`src/Algorithmes/Strings/RunLengthEncoding.php`).
+It lives directly in `Strings/`, like `KMP` and `HammingDistance`, not in a
+`Transformation/` sub-folder.
+
+**Idea.** Replace each run of repeated bytes with the byte and its count.
+
+**Format.** Each run is written as `<byte><count>`, and runs are joined by `|`:
 
 ```
-"aaabccdddd"  →  "a3b1c2d4"   (or "3a1b2c4d")
+"aaaaaaaaaabbbbbbbbbbbbbbbbbbbbcchhhhhh"  →  "a10|b20|c2|h6"
+"aaabccdddd"                              →  "a3|b1|c2|d4"
 ```
 
-**Complexity.** O(n) to encode and to decode.
+- The run character is always **exactly one byte**, and it is always followed by its
+  count. That removes the usual digit ambiguity: digits, `|` and whitespace can all be
+  run characters. `"111"` encodes to `"13"` (the byte `1`, three times), and `"a||b"`
+  to `"a1||2|b1"`.
+- Every run gets a count, including runs of one (`b1`).
+- Counts are plain decimal, at least 1, with no leading zeros. Two neighbouring runs
+  never have the same byte.
 
-**Edge cases and design decisions.**
+**How the implementation works.**
 
-- **Digits in the input** make `"a3b1"` ambiguous when decoding (`"111"` would encode to
-  `"13"`). Either reject digits, escape them, or return/accept a structured form:
-  `[['a', 3], ['b', 1]]`.
-- Decide whether runs of length 1 are written with a count (`b1`) or bare (`b`). Writing
-  the count always keeps decoding simple.
-- Empty string ↔ empty encoding.
-- RLE only shrinks data with long runs; on normal text it can double the size. It pairs
-  well with the Burrows-Wheeler Transform, which creates runs.
+- `encode()` starts with `<first byte>1`, then walks the rest of the string. A repeated
+  byte increments the count and overwrites the old count at the end of the output with
+  `substr_replace()`. A new byte appends `|<byte>1`.
+- `decode()` walks the encoded string: it takes one byte as the run character, reads the
+  digits after it as the count, appends `str_repeat()` of the byte, then skips one byte
+  (the `|`) and repeats.
 
-**Suggested API.**
+**Complexity.**
+
+- `decode()`: O(n + m) for `n` input bytes and `m` output bytes.
+- `encode()`: O(n · k) for `k` output bytes, O(n²) in the worst case. `substr_replace()`
+  copies the output built so far on every repeated byte. Building the count with a
+  counter and appending it once per run would make it O(n).
+
+**API.**
 
 ```php
-RunLengthEncoding::encode(string $s): string
-RunLengthEncoding::decode(string $encoded): string   // throws on malformed input
-RunLengthEncoding::encodeToPairs(string $s): array   // array<int, array{0: string, 1: int}>
-RunLengthEncoding::decodeFromPairs(array $pairs): string
+RunLengthEncoding::encode(string $text, bool $escapeSpecialCharacters = false): string
+RunLengthEncoding::decode(string $text): string
 ```
+
+```php
+RunLengthEncoding::encode('aaabbc');      // 'a3|b2|c1'
+RunLengthEncoding::encode('111');         // '13'
+RunLengthEncoding::encode('a||b');        // 'a1||2|b1'
+RunLengthEncoding::encode('  ab  ');      // ' 2|a1|b1| 2'   (whitespace is kept)
+RunLengthEncoding::encode('');            // ''
+
+RunLengthEncoding::decode('a3|b2|c1');    // 'aaabbc'
+RunLengthEncoding::decode('13');          // '111'
+RunLengthEncoding::decode('|2');          // '||'
+RunLengthEncoding::decode('');            // ''
+```
+
+**Escape mode.** With `$escapeSpecialCharacters = true`, `encode()` escapes the text
+**before** run-length encoding it: `\` becomes `\\`, and the bytes `\n` `\r` `\t` `\0`
+`\v` `\f` become the two-character sequences `\n` `\r` `\t` `\0` `\v` `\f`. The output
+then contains none of those raw bytes, which is useful when it has to fit on one line.
+
+```php
+RunLengthEncoding::encode("line\n", true);   // 'l1|i1|n1|e1|\1|n1'
+RunLengthEncoding::encode('a\\b', true);     // 'a1|\2|b1'
+RunLengthEncoding::encode("\n\n\n", true);   // '\1|n1|\1|n1|\1|n1'
+```
+
+- Because escaping happens first, a run of special bytes is no longer one run:
+  `"\n\n\n"` becomes 6 runs instead of `"\n3"`.
+- `decode()` has no matching flag and does not undo the escaping:
+  `decode(encode($s, true))` returns the escaped text, so
+  `decode('a1|\1|n1')` is `'a\n'` (a backslash and `n`), not `"a"` plus a newline.
+
+**Behavior and edge cases.**
+
+- Empty string ↔ empty encoding.
+- **Round trip:** `decode(encode($s)) === $s` for every string `$s` in the default mode,
+  and `encode(decode($x)) === $x` for every output `$x` of `encode()`.
+- Whitespace and control bytes are data: neither method trims its input, and in the
+  default mode they appear raw in the output (`"line\n"` → `"l1|i1|n1|e1|\n1"`).
+- **Byte-based**, like the rest of `Strings/`: a multibyte UTF-8 character is encoded as
+  one run per byte (`'é'` → `"\xC31|\xA91"`) and still round-trips.
+- **`decode()` only supports output of `encode()`.** Other strings are not validated
+  and give a wrong result instead of an error: `decode('a')` is `''`,
+  `decode('a3|b')` is `'aaa'`, `decode('a3,b2')` is `'aaabb'`, `decode('a1.5')` is `'a'`.
+- `decode()` contains one `InvalidArgumentException` (`ErrorMessages::RLE_INVALID_CHARACTERS`),
+  guarded by `!is_string($text[0])`. A byte of a string is always a string, so it never
+  triggers (PHPStan flags it as always false).
+- A very large count needs that much memory: `decode('a999999999')` asks for about
+  1 GB and ends in a fatal "memory exhausted" error rather than an exception.
+- RLE only shrinks data with long runs. On text without runs the output grows to almost
+  three times the input (`"abc"` → `"a1|b1|c1"`, 3 bytes → 8). It pairs well with the
+  Burrows-Wheeler Transform, which creates runs.
+
+**Tests.**
+
+- `tests/Unit/Algorithmes/Strings/RunLengthEncodingEncodeTest.php`: both modes, counts
+  across digit-length boundaries, digits / `|` / whitespace / control bytes / backslashes
+  / multibyte characters as data, and a check that no PHP warning is raised.
+- `tests/Unit/Algorithmes/Strings/RunLengthEncodingDecodeTest.php`: only real `encode()`
+  outputs (a guard test enforces this). Every expected output of the encode test in both
+  modes, every byte 0x00–0xFF as a run character, round trips (including pseudo-random
+  strings), escape-mode output, and `encode(decode($x)) === $x`. Malformed input is out
+  of scope. Any debug output from `decode()` is ignored.
+
+**Possible additions.**
+
+- Validate input in `decode()` (missing count, separator other than `|`, trailing bytes)
+  and throw `InvalidArgumentException`, for example with `ErrorMessages::RLE_NON_NUMERIC_COUNT`.
+- An `$unescapeSpecialCharacters` flag on `decode()` to reverse escape mode.
+- A structured form: `encodeToPairs(string $s): array` returning
+  `array<int, array{0: string, 1: int}>` and `decodeFromPairs(array $pairs): string`.
 
 ---
 
@@ -914,7 +1000,7 @@ $sam->longestCommonSubstring('ananas'); // "anana"
 3. `HorspoolAlgorithm`, `SundayAlgorithm`, then `BoyerMooreAlgorithm` (builds on the bad-character table).
 4. `ExpandAroundCenter`, then `ManachersAlgorithm` (tested against it).
 5. `HammingDistance`, `JaroSimilarity`, `JaroWinklerSimilarity`.
-6. `StringReversal`, `RunLengthEncoding`.
+6. `StringReversal` (`RunLengthEncoding` is done).
 7. `Trie`, then `AhoCorasickAlgorithm` (built on it).
 8. `SuffixArray` + LCP, then `BurrowsWheelerTransform` (via the suffix array).
 9. `SuffixAutomaton`, then `SuffixTree` last (largest and least needed).
