@@ -56,7 +56,7 @@ The API matches [`SingleLinkedList`](01-single-linked-list.md):
   `insertAfterNode`
 - **Removal:** `removeHead`, `removeTail`, `removeAt`, `removeByValue`,
   `clear`, `clearAndKeepHead`
-- **Access:** `getHead`, `getTail`, `get`, `contains`, `indexOf`, `getLength`
+- **Access:** `getTail`, `get` (`get(0)` is the head), `contains`, `indexOf`, `getLength`
 - **Transformation:** `reverse`, `map`, `filter`, `reduce`, `toArray`,
   `toArrayValues`
 - **Iteration:** `foreach` over nodes (`IteratorAggregate`)

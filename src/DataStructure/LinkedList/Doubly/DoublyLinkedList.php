@@ -30,10 +30,7 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
     {
         return $this->length;
     }
-    public function getHead(): ?DoublyLinkedListNode
-    {
-        return $this->head;
-    }
+
     public function getIterator(): \Traversable
     {
         $current = $this->head;

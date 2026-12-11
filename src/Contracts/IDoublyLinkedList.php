@@ -8,7 +8,6 @@ interface IDoublyLinkedList
 {
     // Meta
     public function getLength(): int;
-    public function getHead(): ?DoublyLinkedListNode;
 
     // Iterator
     public function getIterator(): \Traversable;

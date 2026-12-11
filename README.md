@@ -141,8 +141,9 @@ $list->getTail();      // last node
 $list->contains(2);    // returns the matching node, or throws
 $list->indexOf(2);     // returns the index, or throws
 $list->getLength();    // int
-$list->getHead();      // ?SingleLinkedListNode
 ```
+
+The head node is not exposed (there is no `getHead()`); use `get(0)` for the first node.
 
 #### Transformations & functional methods
 
@@ -178,7 +179,7 @@ use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList;
 
 $list = CircularLinkedList::of([1, 2, 3]);
 
-$list->getTail()->getNext() === $list->getHead(); // true — the defining invariant
+$list->getTail()->getNext() === $list->get(0); // true — the defining invariant
 
 $list = $list->append(4)->prepend(0);   // [0, 1, 2, 3, 4], still circular
 $list = $list->removeByValue(0);

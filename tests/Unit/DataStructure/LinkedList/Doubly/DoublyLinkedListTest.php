@@ -17,7 +17,7 @@ class DoublyLinkedListTest extends TestCase
         $list = DoublyLinkedList::empty();
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
         $this->assertSame([], $list->toArrayValues());
     }
 
@@ -35,13 +35,13 @@ class DoublyLinkedListTest extends TestCase
         $list = DoublyLinkedList::of([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
     public function testOfLinksPreviousPointersBackward(): void
     {
         $list = DoublyLinkedList::of([1, 2, 3]);
 
-        $head = $list->getHead();
+        $head = $list->get(0);
         $second = $head->getNext();
         $third = $second->getNext();
 
@@ -74,7 +74,7 @@ class DoublyLinkedListTest extends TestCase
 
         $list = DoublyLinkedList::fromNodes($nodes);
 
-        $head = $list->getHead();
+        $head = $list->get(0);
         $second = $head->getNext();
         $third = $second->getNext();
 
@@ -88,7 +88,7 @@ class DoublyLinkedListTest extends TestCase
         $list = DoublyLinkedList::fromNodes([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
 
@@ -122,7 +122,7 @@ class DoublyLinkedListTest extends TestCase
         $list = DoublyLinkedList::fromIterable([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
 
@@ -169,7 +169,7 @@ class DoublyLinkedListTest extends TestCase
 
         $result = $list->prepend(1);
 
-        $newHead = $result->getHead();
+        $newHead = $result->get(0);
         $this->assertSame($newHead, $newHead->getNext()->getPrevious());
     }
 
@@ -449,7 +449,7 @@ class DoublyLinkedListTest extends TestCase
         $result = $list->clear();
 
         $this->assertSame(0, $result->getLength());
-        $this->assertNull($result->getHead());
+        $this->assertSame([], $result->toArray());
     }
 
     public function testClearThrowsWhenListAlreadyEmpty(): void
@@ -582,7 +582,7 @@ class DoublyLinkedListTest extends TestCase
         $result = $list->removeTail();
 
         $this->assertSame(0, $result->getLength());
-        $this->assertNull($result->getHead());
+        $this->assertSame([], $result->toArray());
     }
 
     public function testRemoveTailChangesListInPlace(): void
@@ -836,7 +836,7 @@ class DoublyLinkedListTest extends TestCase
         $this->assertSame($list, $result);
         $this->assertSame([], $list->toArrayValues());
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testClearAndKeepHeadChangesListInPlace(): void
@@ -975,10 +975,10 @@ class DoublyLinkedListTest extends TestCase
         $list = DoublyLinkedList::of([1, 2, 3]);
 
         $list->removeHead();
-        $this->assertNull($list->getHead()->getPrevious());
+        $this->assertNull($list->get(0)->getPrevious());
 
         $list->append(4)->reverse();
-        $this->assertNull($list->getHead()->getPrevious());
+        $this->assertNull($list->get(0)->getPrevious());
         $this->assertListStructure($list, [4, 3, 2]);
     }
 
@@ -992,7 +992,8 @@ class DoublyLinkedListTest extends TestCase
         $this->assertSame(count($expected), $list->getLength(), "$message: getLength()");
 
         $forward = [];
-        $node = $list->getHead();
+        // get(0) throws on an empty list, so only ask for the first node when there is one.
+        $node = $list->getLength() > 0 ? $list->get(0) : null;
         $last = null;
         for ($steps = 0; $node !== null && $steps <= count($expected); $steps++) {
             $forward[] = $node->getValue();
@@ -1006,12 +1007,12 @@ class DoublyLinkedListTest extends TestCase
         $this->assertNull($node, "$message: the chain must end after the last node");
 
         if ($expected === []) {
-            $this->assertNull($list->getHead(), "$message: empty list has no head");
+            $this->assertSame([], $list->toArray(), "$message: empty list has no head");
 
             return;
         }
 
-        $this->assertNull($list->getHead()->getPrevious(), "$message: head->previous must be null");
+        $this->assertNull($list->get(0)->getPrevious(), "$message: head->previous must be null");
         $this->assertSame($last, $list->getTail(), "$message: getTail()");
 
         $backward = [];

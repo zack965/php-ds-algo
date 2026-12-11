@@ -17,7 +17,7 @@ class SingleLinkedListTest extends TestCase
         $list = SingleLinkedList::empty();
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
         $this->assertSame([], $list->toArrayValues());
     }
 
@@ -34,7 +34,7 @@ class SingleLinkedListTest extends TestCase
         $list = SingleLinkedList::of([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testFromNodesLinksNodesTogether(): void
@@ -56,7 +56,7 @@ class SingleLinkedListTest extends TestCase
         $list = SingleLinkedList::fromNodes([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testFromNodesRejectsNonNodeElements(): void
@@ -94,7 +94,7 @@ class SingleLinkedListTest extends TestCase
         $list = SingleLinkedList::fromIterable([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     // --- Iteration ---
@@ -366,7 +366,7 @@ class SingleLinkedListTest extends TestCase
         $result = $list->clear();
 
         $this->assertSame(0, $result->getLength());
-        $this->assertNull($result->getHead());
+        $this->assertSame([], $result->toArray());
     }
 
     public function testClearThrowsWhenListAlreadyEmpty(): void
@@ -495,7 +495,7 @@ class SingleLinkedListTest extends TestCase
         $result = $list->removeTail();
 
         $this->assertSame(0, $result->getLength());
-        $this->assertNull($result->getHead());
+        $this->assertSame([], $result->toArray());
     }
 
     public function testRemoveTailChangesListInPlace(): void
@@ -744,7 +744,7 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame($list, $result);
         $this->assertSame([], $list->toArrayValues());
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testClearAndKeepHeadChangesListInPlace(): void
@@ -886,7 +886,8 @@ class SingleLinkedListTest extends TestCase
     private function assertListStructure(SingleLinkedList $list, array $expected, string $message = ''): void
     {
         $values = [];
-        $node = $list->getHead();
+        // get(0) throws on an empty list, so only ask for the first node when there is one.
+        $node = $list->getLength() > 0 ? $list->get(0) : null;
         $last = null;
         for ($steps = 0; $node !== null && $steps <= count($expected); $steps++) {
             $values[] = $node->getValue();

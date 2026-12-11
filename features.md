@@ -51,7 +51,6 @@ interface ISequentialStructure
 {
     // Meta
     public function getLength(): int;
-    public function getHead(): ?NodeType;
 
     // Iterator
     public function getIterator(): \Traversable;

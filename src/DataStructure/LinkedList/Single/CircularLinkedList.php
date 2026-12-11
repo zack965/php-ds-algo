@@ -21,7 +21,7 @@ use Zack\PhpDsAlgo\Contracts\ILinkedList;
  * list. The list keeps a `tail` reference, so prepend(), append() and
  * removeHead() are O(1). The one added invariant every operation must
  * preserve is circularity: for a non-empty list, `getTail()->getNext()`
- * must always be `getHead()` again. Because
+ * must always be the head (`get(0)`) again. Because
  * there's no `null` terminator to stop at, traversals here are always
  * bounded by the tracked `$length` (see {@see getIterator()}) instead of a
  * `while ($current !== null)` loop.
@@ -64,13 +64,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         return self::fromNodes($nodes);
     }
 
-    /**
-     * Returns the head node, or `null` if the list is empty.
-     */
-    public function getHead(): ?SingleLinkedListNode
-    {
-        return $this->head;
-    }
+
     /**
      * Iterates over the list's nodes, head to tail, in order.
      *

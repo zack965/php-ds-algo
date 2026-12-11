@@ -39,10 +39,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return self::fromNodes($nodes);
     }
 
-    public function getHead(): ?SingleLinkedListNode
-    {
-        return $this->head;
-    }
+
     public function getIterator(): \Traversable
     {
         $current = $this->head;

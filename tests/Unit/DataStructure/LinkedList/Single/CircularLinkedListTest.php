@@ -22,22 +22,22 @@ class CircularLinkedListTest extends TestCase
         $length = $list->getLength();
 
         if ($length === 0) {
-            $this->assertNull($list->getHead());
+            $this->assertSame([], $list->toArray());
             return;
         }
 
-        $current = $list->getHead();
+        $current = $list->get(0);
         for ($i = 0; $i < $length; $i++) {
             $current = $current->getNext();
         }
         $this->assertSame(
-            $list->getHead(),
+            $list->get(0),
             $current,
             'Walking length steps from the head should wrap back to the head.'
         );
 
         $this->assertSame(
-            $list->getHead(),
+            $list->get(0),
             $list->getTail()->getNext(),
             "The tail's next node should wrap back to the head."
         );
@@ -50,7 +50,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::empty();
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
         $this->assertSame([], $list->toArrayValues());
     }
 
@@ -68,7 +68,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::of([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testOfWithSingleValueLinksNodeToItself(): void
@@ -76,7 +76,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::of([1]);
 
         $this->assertSame(1, $list->getLength());
-        $this->assertSame($list->getHead(), $list->getHead()->getNext());
+        $this->assertSame($list->get(0), $list->get(0)->getNext());
         $this->assertIsCircular($list);
     }
 
@@ -100,7 +100,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::fromNodes([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testFromNodesRejectsNonNodeElements(): void
@@ -140,7 +140,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::fromIterable([]);
 
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     // --- Iteration ---
@@ -409,7 +409,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->removeByValue(1);
 
         $this->assertSame(0, $result->getLength());
-        $this->assertNull($result->getHead());
+        $this->assertSame([], $result->toArray());
     }
 
     public function testRemoveByValueChangesListInPlace(): void
@@ -587,7 +587,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->clear();
 
         $this->assertSame(0, $result->getLength());
-        $this->assertNull($result->getHead());
+        $this->assertSame([], $result->toArray());
     }
 
     public function testClearThrowsWhenListAlreadyEmpty(): void
@@ -890,7 +890,7 @@ class CircularLinkedListTest extends TestCase
         $this->assertSame($list, $result);
         $this->assertSame([], $list->toArrayValues());
         $this->assertSame(0, $list->getLength());
-        $this->assertNull($list->getHead());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testClearAndKeepHeadChangesListInPlace(): void
@@ -1024,14 +1024,15 @@ class CircularLinkedListTest extends TestCase
         $this->assertSame(count($expected), $list->getLength(), "$message: getLength()");
 
         if ($expected === []) {
-            $this->assertNull($list->getHead(), "$message: empty list has no head");
+            $this->assertSame([], $list->toArray(), "$message: empty list has no head");
             $this->assertSame([], iterator_to_array($list), "$message: foreach on an empty list");
 
             return;
         }
 
         $values = [];
-        $node = $list->getHead();
+        // get(0) throws on an empty list, so only ask for the first node when there is one.
+        $node = $list->getLength() > 0 ? $list->get(0) : null;
         $last = null;
         for ($i = 0; $i < count($expected); $i++) {
             $values[] = $node->getValue();
@@ -1040,7 +1041,7 @@ class CircularLinkedListTest extends TestCase
         }
 
         $this->assertSame($expected, $values, "$message: values reached from the head");
-        $this->assertSame($list->getHead(), $node, "$message: the tail must point back to the head");
+        $this->assertSame($list->get(0), $node, "$message: the tail must point back to the head");
         $this->assertSame($last, $list->getTail(), "$message: getTail()");
         $this->assertCount(count($expected), iterator_to_array($list), "$message: foreach yields getLength() nodes");
     }

@@ -8,7 +8,6 @@ interface ILinkedList
 {
     // Meta
     public function getLength(): int;
-    public function getHead(): ?SingleLinkedListNode;
 
     // Iterator
     public function getIterator(): \Traversable;
