@@ -8,6 +8,15 @@ use IteratorAggregate;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\Contracts\IDoublyLinkedList;
 
+/**
+ * A mutable doubly linked list: every node links to the next and the
+ * previous node.
+ *
+ * Build one with a static factory (empty(), of(), fromIterable(), fromNodes()).
+ * Insert, remove, clear and reverse methods change this list in place and
+ * return $this, so calls can be chained. map() and filter() return a new list
+ * and leave this one unchanged.
+ */
 class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
 {
     private ?DoublyLinkedListNode $head = null;
@@ -133,61 +142,48 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         return new self($head, $length);
     }
 
-    private function cloneNodes(): ?DoublyLinkedListNode
-    {
-        if ($this->head === null) {
-            return null;
-        }
 
-        $old = $this->head;
-
-        $newHead = new DoublyLinkedListNode($old->getValue());
-        $newCurrent = $newHead;
-
-        $old = $old->getNext();
-
-        while ($old !== null) {
-            $node = new DoublyLinkedListNode($old->getValue());
-            $newCurrent->setNext($node);
-            $node->setPrevious($newCurrent);
-
-            $newCurrent = $node;
-            $old = $old->getNext();
-        }
-
-        return $newHead;
-    }
+    /**
+     * Adds $value before the current head. Changes this list. O(1).
+     */
     public function prepend(mixed $value): self
     {
-        $head = $this->cloneNodes();
-        $newHead = new DoublyLinkedListNode($value);
-        $newHead->setNext($head);
-        if ($head !== null) {
-            $head->setPrevious($newHead);
+        $newHead = new DoublyLinkedListNode($value, $this->head);
+        if ($this->head !== null) {
+            $this->head->setPrevious($newHead);
         }
-        return new self($newHead, $this->length + 1);
+        $this->head = $newHead;
+        $this->length++;
+
+        return $this;
     }
+    /**
+     * Adds $value after the current tail. Changes this list. O(n).
+     */
     public function append(mixed $value): self
     {
-
         $newNode = new DoublyLinkedListNode($value);
 
         if ($this->head === null) {
-            return new self($newNode, 1);
+            $this->head = $newNode;
+        } else {
+            $tail = $this->head;
+            while ($tail->getNext() !== null) {
+                $tail = $tail->getNext();
+            }
+            $tail->setNext($newNode);
+            $newNode->setPrevious($tail);
         }
+        $this->length++;
 
-        $head = $this->cloneNodes();
-        $current = $head;
-
-        while ($current->getNext() !== null) {
-            $current = $current->getNext();
-        }
-
-        $current->setNext($newNode);
-        $newNode->setPrevious($current);
-
-        return new self($head, $this->length + 1);
+        return $this;
     }
+    /**
+     * Inserts $value at $index (0-based; $index === getLength() appends).
+     * Changes this list.
+     *
+     * @throws InvalidArgumentException if $index is out of bounds
+     */
     public function insert(mixed $value, int $index): self
     {
         if ($index < 0 || $index > $this->length) {
@@ -197,38 +193,21 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
             return $this->prepend($value);
         }
 
-
-        $newHead = $this->cloneNodes();
-        $previousNode = $newHead;
         // find node BEFORE target position
+        $previousNode = $this->head;
         for ($i = 0; $i < $index - 1; $i++) {
             $previousNode = $previousNode->getNext();
         }
 
-        if (is_null($previousNode)) {
-            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
-        }
-        $newNode = new DoublyLinkedListNode($value);
-
         $next = $previousNode->getNext();
-        $newNode->setNext($next);
-        $newNode->setPrevious($previousNode);
-        $previousNode->setNext($newNode);
-
-        if ($next !== null) {
-            $next->setPrevious($newNode);
-        }
-        /* $newNode->setNext($previousNode->getNext());
-        $previousNode->setNext($newNode);
-
-
-        $next = $previousNode->getNext();
+        $newNode = new DoublyLinkedListNode($value, $next, $previousNode);
         $previousNode->setNext($newNode);
         if ($next !== null) {
             $next->setPrevious($newNode);
         }
- */
-        return new self($newHead, $this->length + 1);
+        $this->length++;
+
+        return $this;
     }
     /**
      * Insert $value immediately before the first node holding $target.
@@ -251,124 +230,133 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         return $this->insert($value, $index + 1);
     }
 
+    /**
+     * Removes the first node holding $value. Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is empty or no node holds $value
+     */
     public function removeByValue(mixed $value): self
     {
-        $head = $this->cloneNodes();
-
-        if ($head === null) {
+        if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-        if ($head->getValue() === $value) {
-            return new self($head->getNext(), $this->length - 1);
-        }
-        $current = $head;
 
-        while ($current->getNext() !== null) {
+        for ($current = $this->head; $current !== null; $current = $current->getNext()) {
+            if ($current->getValue() === $value) {
+                $this->unlink($current);
 
-            if ($current->getNext()->getValue() === $value) {
-
-
-                $nodeToRemove = $current->getNext();
-
-                $next = $nodeToRemove->getNext();
-                $current->setNext($next);
-                if ($next !== null) {
-                    $next->setPrevious($current);
-                }
-                return new self($head, $this->length - 1);
+                return $this;
             }
-
-            $current = $current->getNext();
         }
 
         throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
     }
+    /**
+     * Removes every node. Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is already empty
+     */
     public function clear(): self
     {
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        $this->head = null;
+        $this->length = 0;
 
-        return new self(null, 0);
+        return $this;
     }
+    /**
+     * Removes every node except the head. Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function clearAndKeepHead(): self
     {
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        $this->head->getNext()?->setPrevious(null);
+        $this->head->setNext(null);
+        $this->length = 1;
 
-        $newHead = new DoublyLinkedListNode($this->head->getValue());
-
-        return new self($newHead, 1);
+        return $this;
     }
     // index start from 0
+    /**
+     * Removes the node at $index (0-based). Changes this list.
+     *
+     * @throws InvalidArgumentException if $index is out of bounds
+     */
     public function removeAt(int $index): self
     {
-
         if ($index < 0 || $index >= $this->length) {
             throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
         }
 
-
-        if ($index === 0) {
-            return $this->removeHead();
+        $nodeToRemove = $this->head;
+        for ($i = 0; $i < $index; $i++) {
+            $nodeToRemove = $nodeToRemove->getNext();
         }
+        $this->unlink($nodeToRemove);
 
-        $head = $this->cloneNodes();
-        if ($head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
-        }
-        $previousNode = $head;
-
-        for ($i = 0; $i < $index - 1; $i++) {
-            $previousNode = $previousNode->getNext();
-        }
-
-        $nodeToRemove = $previousNode->getNext();
-
-
-
-        $next = $nodeToRemove->getNext();
-        $previousNode->setNext($next);
-        if ($next !== null) {
-            $next->setPrevious($previousNode);
-        }
-
-        return new self($head, $this->length - 1);
+        return $this;
     }
+    /**
+     * Removes the head. Changes this list. O(1).
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function removeHead(): self
     {
-        $head = $this->cloneNodes();
-
-        if ($head === null) {
+        if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-        return new self(
-            $head->getNext(),
-            $this->length - 1
-        );
+        $this->unlink($this->head);
+
+        return $this;
     }
+
+    /**
+     * Takes $node out of the chain, fixing both neighbours' links (and the
+     * head when $node is the head), and detaches $node.
+     */
+    private function unlink(DoublyLinkedListNode $node): void
+    {
+        $previous = $node->getPrevious();
+        $next = $node->getNext();
+
+        if ($previous === null) {
+            $this->head = $next;
+        } else {
+            $previous->setNext($next);
+        }
+        if ($next !== null) {
+            $next->setPrevious($previous);
+        }
+
+        $node->setNext(null);
+        $node->setPrevious(null);
+        $this->length--;
+    }
+    /**
+     * Removes the tail. Changes this list. O(n).
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function removeTail(): self
     {
-        $head = $this->cloneNodes();
-        if ($head === null) {
+        if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
 
-        if ($head->getNext() === null) {
-            return new self(null, 0);
+        $tail = $this->head;
+        while ($tail->getNext() !== null) {
+            $tail = $tail->getNext();
         }
-        $head = $this->cloneNodes();
+        $this->unlink($tail);
 
-        $previousNode = $head;
-
-        while ($previousNode->getNext()->getNext() !== null) {
-            $previousNode = $previousNode->getNext();
-        }
-
-        $previousNode->setNext(null);
-
-        return new self($head, $this->length - 1);
+        return $this;
     }
 
     public function get(int $index): DoublyLinkedListNode
@@ -434,24 +422,30 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
 
     // Transformations
     // two pointer solution
+    /**
+     * Reverses the list in place by swapping each node's next and previous
+     * links. Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function reverse(): self
     {
-        $head = $this->cloneNodes();
-        $current = $head;
-        $previous = null;
-        if (is_null($current)) {
+        if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+
+        $current = $this->head;
+        $previous = null;
         while ($current !== null) {
             $next = $current->getNext();
             $current->setNext($previous);
-            if (!is_null($previous)) {
-                $previous->setPrevious($current);
-            }
+            $current->setPrevious($next);
             $previous = $current;
             $current = $next;
         }
-        return new self($previous, $this->length);
+        $this->head = $previous;
+
+        return $this;
     }
     public function toArray(): array
     {

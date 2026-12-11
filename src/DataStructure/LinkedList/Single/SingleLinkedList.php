@@ -9,7 +9,14 @@ use IteratorAggregate;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\Contracts\ILinkedList;
 
-
+/**
+ * A mutable singly linked list.
+ *
+ * Build one with a static factory (empty(), of(), fromIterable(), fromNodes()).
+ * Insert, remove, clear and reverse methods change this list in place and
+ * return $this, so calls can be chained. map() and filter() return a new list
+ * and leave this one unchanged.
+ */
 class SingleLinkedList implements IteratorAggregate, ILinkedList
 {
     private ?SingleLinkedListNode $head = null;
@@ -130,59 +137,43 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $index = $this->indexOf($target);
         return $this->insert($value, $index + 1);
     }
+
     /**
-     * Clone nodes data and return the new head of the new LinkedList
-     *
-     * @return SingleLinkedListNode
+     * Adds $value before the current head. Changes this list. O(1).
      */
-    private function cloneNodes(): ?SingleLinkedListNode
-    {
-        if ($this->head === null) {
-            return null;
-        }
-
-        $old = $this->head;
-
-        $newHead = new SingleLinkedListNode($old->getValue());
-        $newCurrent = $newHead;
-
-        $old = $old->getNext();
-
-        while ($old !== null) {
-            $node = new SingleLinkedListNode($old->getValue());
-            $newCurrent->setNext($node);
-
-            $newCurrent = $node;
-            $old = $old->getNext();
-        }
-
-        return $newHead;
-    }
     public function prepend(mixed $value): self
     {
-        $newHead = new SingleLinkedListNode($value);
-        $newHead->setNext($this->head);
-        return new self($newHead, $this->length + 1);
+        $this->head = new SingleLinkedListNode($value, $this->head);
+        $this->length++;
+
+        return $this;
     }
+    /**
+     * Adds $value after the current tail. Changes this list. O(n).
+     */
     public function append(mixed $value): self
     {
         $newNode = new SingleLinkedListNode($value);
 
         if ($this->head === null) {
-            return new self($newNode, 1);
+            $this->head = $newNode;
+        } else {
+            $current = $this->head;
+            while ($current->getNext() !== null) {
+                $current = $current->getNext();
+            }
+            $current->setNext($newNode);
         }
+        $this->length++;
 
-        $head = $this->cloneNodes();
-        $current = $head;
-
-        while ($current->getNext() !== null) {
-            $current = $current->getNext();
-        }
-
-        $current->setNext($newNode);
-
-        return new self($head, $this->length + 1);
+        return $this;
     }
+    /**
+     * Inserts $value at $index (0-based; $index === getLength() appends).
+     * Changes this list.
+     *
+     * @throws InvalidArgumentException if $index is out of bounds
+     */
     public function insert(mixed $value, int $index): self
     {
         if ($index < 0 || $index > $this->length) {
@@ -192,125 +183,146 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
             return $this->prepend($value);
         }
 
-
-        $newHead = $this->cloneNodes();
-        $previousNode = $newHead;
         // find node BEFORE target position
+        $previousNode = $this->head;
         for ($i = 0; $i < $index - 1; $i++) {
             $previousNode = $previousNode->getNext();
         }
 
-        if (is_null($previousNode)) {
-            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
-        }
+        $previousNode->setNext(new SingleLinkedListNode($value, $previousNode->getNext()));
+        $this->length++;
 
-        $newNode = new SingleLinkedListNode($value);
-        $newNode->setNext($previousNode->getNext());
-        $previousNode->setNext($newNode);
-
-        return new self($newHead, $this->length + 1);
+        return $this;
     }
     // methods of removal
+    /**
+     * Removes the first node holding $value. Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is empty or no node holds $value
+     */
     public function removeByValue(mixed $value): self
     {
-        $head = $this->cloneNodes();
-
-        if ($head === null) {
+        if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-        if ($head->getValue() === $value) {
-            return new self($head->getNext(), $this->length - 1);
+        if ($this->head->getValue() === $value) {
+            return $this->removeHead();
         }
-        $current = $head;
 
+        $current = $this->head;
         while ($current->getNext() !== null) {
-            if ($current->getNext()->getValue() === $value) {
-                $current->setNext($current->getNext()->getNext());
-                return new self($head, $this->length - 1);
-            }
+            $nodeToRemove = $current->getNext();
+            if ($nodeToRemove->getValue() === $value) {
+                $current->setNext($nodeToRemove->getNext());
+                $nodeToRemove->setNext(null);
+                $this->length--;
 
-            $current = $current->getNext();
+                return $this;
+            }
+            $current = $nodeToRemove;
         }
 
         throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
     }
+    /**
+     * Removes every node. Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is already empty
+     */
     public function clear(): self
     {
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        $this->head = null;
+        $this->length = 0;
 
-        return new self(null, 0);
+        return $this;
     }
+    /**
+     * Removes every node except the head. Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function clearAndKeepHead(): self
     {
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        $this->head->setNext(null);
+        $this->length = 1;
 
-        $newHead = new SingleLinkedListNode($this->head->getValue());
-
-        return new self($newHead, 1);
+        return $this;
     }
     // index start from 0
+    /**
+     * Removes the node at $index (0-based). Changes this list.
+     *
+     * @throws InvalidArgumentException if $index is out of bounds
+     */
     public function removeAt(int $index): self
     {
         if ($index < 0 || $index >= $this->length) {
             throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
         }
-
-        if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
-        }
         if ($index === 0) {
             return $this->removeHead();
         }
 
-        $head = $this->cloneNodes();
-
-        $current = $head;
-
+        $previousNode = $this->head;
         for ($i = 0; $i < $index - 1; $i++) {
-            $current = $current->getNext();
+            $previousNode = $previousNode->getNext();
         }
 
-        $nodeToRemove = $current->getNext();
-        $current->setNext($nodeToRemove->getNext());
+        $nodeToRemove = $previousNode->getNext();
+        $previousNode->setNext($nodeToRemove->getNext());
         $nodeToRemove->setNext(null);
+        $this->length--;
 
-        return new self($head, $this->length - 1);
+        return $this;
     }
+    /**
+     * Removes the head. Changes this list. O(1).
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function removeHead(): self
     {
-
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-        return new self(
-            $this->head->getNext(),
-            $this->length - 1
-        );
+        $oldHead = $this->head;
+        $this->head = $oldHead->getNext();
+        $oldHead->setNext(null);
+        $this->length--;
+
+        return $this;
     }
+    /**
+     * Removes the tail. Changes this list. O(n).
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function removeTail(): self
     {
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-
         if ($this->head->getNext() === null) {
-            return new self(null, 0);
+            $this->head = null;
+            $this->length = 0;
+
+            return $this;
         }
-        $head = $this->cloneNodes();
 
-        $current = $head;
-
+        $current = $this->head;
         while ($current->getNext()->getNext() !== null) {
             $current = $current->getNext();
         }
-
         $current->setNext(null);
+        $this->length--;
 
-        return new self($head, $this->length - 1);
+        return $this;
     }
 
     // access
@@ -384,20 +396,28 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     }
     // Transformations
     // two pointer solution
+    /**
+     * Reverses the list in place (two pointers). Changes this list.
+     *
+     * @throws InvalidArgumentException if the list is empty
+     */
     public function reverse(): self
     {
-        $current = $this->head;
-        $previous = null;
-        if (is_null($current)) {
+        if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+
+        $current = $this->head;
+        $previous = null;
         while ($current !== null) {
             $next = $current->getNext();
             $current->setNext($previous);
             $previous = $current;
             $current = $next;
         }
-        return new self($previous, $this->length);
+        $this->head = $previous;
+
+        return $this;
     }
     public function toArray(): array
     {

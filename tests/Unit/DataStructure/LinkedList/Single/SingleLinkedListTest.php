@@ -123,14 +123,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame(3, $result->getLength());
     }
 
-    public function testPrependDoesNotMutateOriginalList(): void
+    public function testPrependChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([2, 3]);
 
-        $list->prepend(1);
+        $result = $list->prepend(1);
 
-        $this->assertSame([2, 3], $list->toArrayValues());
-        $this->assertSame(2, $list->getLength());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame(3, $list->getLength());
     }
 
     public function testAppendAddsValueToEnd(): void
@@ -153,14 +154,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame(1, $result->getLength());
     }
 
-    public function testAppendDoesNotMutateOriginalList(): void
+    public function testAppendChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([1, 2]);
 
-        $list->append(3);
+        $result = $list->append(3);
 
-        $this->assertSame([1, 2], $list->toArrayValues());
-        $this->assertSame(2, $list->getLength());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame(3, $list->getLength());
     }
 
     public function testInsertAtStartBehavesLikePrepend(): void
@@ -192,14 +194,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame(3, $result->getLength());
     }
 
-    public function testInsertDoesNotMutateOriginalList(): void
+    public function testInsertChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([1, 3]);
 
-        $list->insert(2, 1);
+        $result = $list->insert(2, 1);
 
-        $this->assertSame([1, 3], $list->toArrayValues());
-        $this->assertSame(2, $list->getLength());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame(3, $list->getLength());
     }
 
     public function testInsertThrowsWhenIndexNegative(): void
@@ -243,13 +246,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame([0, 1, 2, 3], $result->toArrayValues());
     }
 
-    public function testInsertBeforeNodeDoesNotMutateOriginalList(): void
+    public function testInsertBeforeNodeChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([1, 2, 3]);
 
-        $list->insertBeforeNode(2, 99);
+        $result = $list->insertBeforeNode(2, 99);
 
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 99, 2, 3], $list->toArrayValues());
+        $this->assertSame(4, $list->getLength());
     }
 
     public function testInsertBeforeNodeThrowsWhenTargetNotFound(): void
@@ -281,13 +286,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame([1, 2, 3, 99], $result->toArrayValues());
     }
 
-    public function testInsertAfterNodeDoesNotMutateOriginalList(): void
+    public function testInsertAfterNodeChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([1, 2, 3]);
 
-        $list->insertAfterNode(2, 99);
+        $result = $list->insertAfterNode(2, 99);
 
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 2, 99, 3], $list->toArrayValues());
+        $this->assertSame(4, $list->getLength());
     }
 
     public function testInsertAfterNodeThrowsWhenTargetNotFound(): void
@@ -321,13 +328,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame([1, 3], $result->toArrayValues());
     }
 
-    public function testRemoveByValueDoesNotMutateOriginalList(): void
+    public function testRemoveByValueChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([1, 2, 3]);
 
-        $list->removeByValue(2);
+        $result = $list->removeByValue(2);
 
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 3], $list->toArrayValues());
+        $this->assertSame(2, $list->getLength());
     }
 
     public function testRemoveByValueThrowsWhenValueNotFound(): void
@@ -418,13 +427,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame([1, 2], $result->toArrayValues());
     }
 
-    public function testRemoveAtDoesNotMutateOriginalList(): void
+    public function testRemoveAtChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([1, 2, 3]);
 
-        $list->removeAt(1);
+        $result = $list->removeAt(1);
 
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 3], $list->toArrayValues());
+        $this->assertSame(2, $list->getLength());
     }
 
     public function testRemoveAtThrowsForNegativeIndex(): void
@@ -487,13 +498,15 @@ class SingleLinkedListTest extends TestCase
         $this->assertNull($result->getHead());
     }
 
-    public function testRemoveTailDoesNotMutateOriginalList(): void
+    public function testRemoveTailChangesListInPlace(): void
     {
         $list = SingleLinkedList::of([1, 2, 3]);
 
-        $list->removeTail();
+        $result = $list->removeTail();
 
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame($list, $result);
+        $this->assertSame([1, 2], $list->toArrayValues());
+        $this->assertSame(2, $list->getLength());
     }
 
     public function testRemoveTailThrowsWhenListEmpty(): void
@@ -707,5 +720,185 @@ class SingleLinkedListTest extends TestCase
         $result = $list->reduce(fn($carry, $value) => $carry + $value, 42);
 
         $this->assertSame(42, $result);
+    }
+
+    // --- Mutable behavior ---
+
+    public function testRemoveHeadChangesListInPlace(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $result = $list->removeHead();
+
+        $this->assertSame($list, $result);
+        $this->assertSame([2, 3], $list->toArrayValues());
+        $this->assertSame(2, $list->getLength());
+    }
+
+    public function testClearChangesListInPlace(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $result = $list->clear();
+
+        $this->assertSame($list, $result);
+        $this->assertSame([], $list->toArrayValues());
+        $this->assertSame(0, $list->getLength());
+        $this->assertNull($list->getHead());
+    }
+
+    public function testClearAndKeepHeadChangesListInPlace(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $result = $list->clearAndKeepHead();
+
+        $this->assertSame($list, $result);
+        $this->assertSame([1], $list->toArrayValues());
+        $this->assertSame(1, $list->getLength());
+    }
+
+    public function testReverseChangesListInPlace(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $result = $list->reverse();
+
+        $this->assertSame($list, $result);
+        $this->assertSame([3, 2, 1], $list->toArrayValues());
+        $this->assertSame(3, $list->getLength());
+    }
+
+    public function testReverseTwiceRestoresOrder(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3, 4]);
+
+        $list->reverse()->reverse();
+
+        $this->assertSame([1, 2, 3, 4], $list->toArrayValues());
+    }
+
+    public function testReverseSingleElementList(): void
+    {
+        $list = SingleLinkedList::of([1]);
+
+        $list->reverse();
+
+        $this->assertSame([1], $list->toArrayValues());
+        $this->assertSame(1, $list->getLength());
+    }
+
+    public function testMutatingMethodsCanBeChained(): void
+    {
+        $list = SingleLinkedList::empty();
+
+        $result = $list
+            ->append(2)
+            ->prepend(1)
+            ->append(4)
+            ->insert(3, 2)
+            ->insertAfterNode(4, 5)
+            ->insertBeforeNode(1, 0)
+            ->removeByValue(5)
+            ->removeAt(0)
+            ->removeTail()
+            ->append(9)
+            ->removeHead();
+
+        $this->assertSame($list, $result);
+        $this->assertSame([2, 3, 9], $list->toArrayValues());
+        $this->assertSame(3, $list->getLength());
+    }
+
+    public function testMapReturnsNewListAndKeepsOriginal(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $result = $list->map(fn($value) => $value * 2);
+
+        $this->assertNotSame($list, $result);
+        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame([2, 4, 6], $result->toArrayValues());
+    }
+
+    public function testFilterReturnsNewListAndKeepsOriginal(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3, 4]);
+
+        $result = $list->filter(fn($value) => $value % 2 === 0);
+
+        $this->assertNotSame($list, $result);
+        $this->assertSame([1, 2, 3, 4], $list->toArrayValues());
+        $this->assertSame([2, 4], $result->toArrayValues());
+    }
+
+    public function testMappedListIsIndependentOfOriginal(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+        $copy = $list->map(fn($value) => $value);
+
+        $list->append(4)->removeHead();
+
+        $this->assertSame([1, 2, 3], $copy->toArrayValues());
+        $this->assertSame([2, 3, 4], $list->toArrayValues());
+    }
+
+    public function testStructureStaysValidAfterEveryOperation(): void
+    {
+        $list = SingleLinkedList::empty();
+        $expected = [];
+        $this->assertListStructure($list, $expected);
+
+        $steps = [
+            [fn($l) => $l->append(1), fn(&$e) => $e[] = 1],
+            [fn($l) => $l->prepend(0), fn(&$e) => array_unshift($e, 0)],
+            [fn($l) => $l->append(3), fn(&$e) => $e[] = 3],
+            [fn($l) => $l->insert(2, 2), fn(&$e) => array_splice($e, 2, 0, [2])],
+            [fn($l) => $l->insert(4, 4), fn(&$e) => $e[] = 4],
+            [fn($l) => $l->insertBeforeNode(3, 9), fn(&$e) => array_splice($e, 3, 0, [9])],
+            [fn($l) => $l->insertAfterNode(4, 8), fn(&$e) => $e[] = 8],
+            [fn($l) => $l->reverse(), fn(&$e) => $e = array_reverse($e)],
+            [fn($l) => $l->removeAt(3), fn(&$e) => array_splice($e, 3, 1)],
+            [fn($l) => $l->removeByValue(8), fn(&$e) => array_shift($e)],
+            [fn($l) => $l->removeByValue(0), fn(&$e) => array_pop($e)],
+            [fn($l) => $l->removeTail(), fn(&$e) => array_pop($e)],
+            [fn($l) => $l->removeHead(), fn(&$e) => array_shift($e)],
+            [fn($l) => $l->append(7), fn(&$e) => $e[] = 7],
+            [fn($l) => $l->removeAt(2), fn(&$e) => array_splice($e, 2, 1)],
+            [fn($l) => $l->clearAndKeepHead(), fn(&$e) => $e = [$e[0]]],
+            [fn($l) => $l->removeTail(), fn(&$e) => $e = []],
+            [fn($l) => $l->prepend(5), fn(&$e) => $e = [5]],
+            [fn($l) => $l->clear(), fn(&$e) => $e = []],
+        ];
+
+        foreach ($steps as $i => [$operation, $model]) {
+            $operation($list);
+            $model($expected);
+            $this->assertListStructure($list, $expected, "after step $i");
+        }
+    }
+
+    /**
+     * Walks the nodes from the head and checks they hold exactly $expected,
+     * that the chain ends (no cycle, no extra nodes), that getLength() matches
+     * and that getTail() is the last node.
+     */
+    private function assertListStructure(SingleLinkedList $list, array $expected, string $message = ''): void
+    {
+        $values = [];
+        $node = $list->getHead();
+        $last = null;
+        for ($steps = 0; $node !== null && $steps <= count($expected); $steps++) {
+            $values[] = $node->getValue();
+            $last = $node;
+            $node = $node->getNext();
+        }
+
+        $this->assertSame($expected, $values, "$message: values reached from the head");
+        $this->assertNull($node, "$message: the chain must end after the last node");
+        $this->assertSame(count($expected), $list->getLength(), "$message: getLength()");
+        if ($expected !== []) {
+            $this->assertSame($last, $list->getTail(), "$message: getTail()");
+        }
     }
 }

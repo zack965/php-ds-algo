@@ -11,16 +11,17 @@ use Zack\PhpDsAlgo\Contracts\ILinkedList;
 
 
 /**
- * An immutable, circular singly-linked list: like {@see SingleLinkedList},
+ * A mutable, circular singly-linked list: like {@see SingleLinkedList},
  * but the tail's `next` points back to the head instead of to `null`, so
  * the chain has no natural end.
  *
- * Follows the same persistent-list pattern as `SingleLinkedList` —
- * `private` constructor reachable only through the static factories below,
- * and every mutating operation returns a **new** instance via
- * {@see cloneNodes()} rather than mutating the receiver. The one added
- * invariant every operation must preserve is circularity: for a non-empty
- * list, `getTail()->getNext()` must always be `getHead()` again. Because
+ * `private` constructor reachable only through the static factories below.
+ * Insert, remove, clear and reverse methods change this list in place and
+ * return $this, so calls can be chained; map() and filter() return a new
+ * list. The list keeps a `tail` reference, so prepend(), append() and
+ * removeHead() are O(1). The one added invariant every operation must
+ * preserve is circularity: for a non-empty list, `getTail()->getNext()`
+ * must always be `getHead()` again. Because
  * there's no `null` terminator to stop at, traversals here are always
  * bounded by the tracked `$length` (see {@see getIterator()}) instead of a
  * `while ($current !== null)` loop.
@@ -202,69 +203,28 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $index = $this->indexOf($target);
         return $this->insert($value, $index + 1);
     }
+
     /**
-     * Deep-copies the existing chain (all `$length` nodes) into a new,
-     * still-circular chain and returns its head, so a mutating method can
-     * splice its change into the copy and leave the receiver untouched.
-     *
-     * @return SingleLinkedListNode|null The new head, or `null` if the list is empty.
-     */
-    private function cloneNodes(): ?SingleLinkedListNode
-    {
-        if ($this->head === null) {
-            return null;
-        }
-
-        $old = $this->head;
-
-        $newHead = new SingleLinkedListNode($old->getValue());
-        $newCurrent = $newHead;
-
-        for ($i = 1; $i < $this->length; $i++) {
-            $old = $old->getNext();
-
-            $node = new SingleLinkedListNode($old->getValue());
-
-            $newCurrent->setNext($node);
-            $newCurrent = $node;
-        }
-
-        $newCurrent->setNext($newHead);
-
-        return $newHead;
-    }
-    /**
-     * Returns a new list with $value inserted before the current head.
+     * Adds $value before the current head. Changes this list. O(1).
      */
     public function prepend(mixed $value): self
     {
         $newHead = new SingleLinkedListNode($value);
+
         if ($this->head === null) {
             $newHead->setNext($newHead);
-
-            return new self(
-                $newHead,
-                $newHead,
-                1
-            );
+            $this->tail = $newHead;
+        } else {
+            $newHead->setNext($this->head);
+            $this->tail->setNext($newHead);
         }
-        $oldHead = $this->cloneNodes();
-        $newHead->setNext($oldHead);
-        $newTail = $oldHead;
+        $this->head = $newHead;
+        $this->length++;
 
-        for ($i = 1; $i < $this->length; $i++) {
-            $newTail = $newTail->getNext();
-        }
-
-        $newTail->setNext($newHead);
-        return new self(
-            $newHead,
-            $newTail,
-            $this->length + 1
-        );
+        return $this;
     }
     /**
-     * Returns a new list with $value inserted after the current tail.
+     * Adds $value after the current tail. Changes this list. O(1).
      */
     public function append(mixed $value): self
     {
@@ -272,30 +232,19 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
 
         if ($this->head === null) {
             $newNode->setNext($newNode);
-            return new self(
-                $newNode,
-                $newNode,
-                1
-            );
+            $this->head = $newNode;
+        } else {
+            $newNode->setNext($this->head);
+            $this->tail->setNext($newNode);
         }
-        $newHead = $this->cloneNodes();
-        $newTail = $newHead;
+        $this->tail = $newNode;
+        $this->length++;
 
-        for ($i = 1; $i < $this->length; $i++) {
-            $newTail = $newTail->getNext();
-        }
-
-        $newTail->setNext($newNode);
-        $newNode->setNext($newHead);
-        return new self(
-            $newHead,
-            $newNode,
-            $this->length + 1
-        );
+        return $this;
     }
     /**
-     * Returns a new list with $value inserted at $index (0-based; $index ===
-     * getLength() appends).
+     * Inserts $value at $index (0-based; $index === getLength() appends).
+     * Changes this list.
      *
      * @throws InvalidArgumentException if $index is out of bounds
      */
@@ -307,108 +256,68 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         if ($index === 0) {
             return $this->prepend($value);
         }
+        if ($index === $this->length) {
+            return $this->append($value);
+        }
 
-
-        $newHead = $this->cloneNodes();
-        $previousNode = $newHead;
         // find node BEFORE target position
+        $previousNode = $this->head;
         for ($i = 0; $i < $index - 1; $i++) {
             $previousNode = $previousNode->getNext();
         }
 
+        $previousNode->setNext(new SingleLinkedListNode($value, $previousNode->getNext()));
+        $this->length++;
 
-        $newNode = new SingleLinkedListNode($value);
-
-        $newNode->setNext($previousNode->getNext());
-        $previousNode->setNext($newNode);
-        $newTail = $newHead;
-        for ($i = 1; $i < $this->length + 1; $i++) {
-            $newTail = $newTail->getNext();
-        }
-
-        if ($index === $this->length) {
-            $newTail = $newNode;
-        }
-        return new self($newHead, $newTail, $this->length + 1);
+        return $this;
     }
     // methods of removal
     /**
-     * Returns a new list with the first node holding $value removed.
+     * Removes the first node holding $value. Changes this list.
      *
      * @throws InvalidArgumentException if the list is empty, or if no node
      *                                   holds $value
      */
     public function removeByValue(mixed $value): self
     {
-
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-        $head = $this->cloneNodes();
-        if ($this->length === 1) {
-            if ($head->getValue() === $value) {
-                return self::empty();
-            }
-
-            throw new InvalidArgumentException(
-                ErrorMessages::NO_NODE_WITH_THIS_VALUE
-            );
+        if ($this->head->getValue() === $value) {
+            return $this->removeHead();
         }
-        if ($head->getValue() === $value) {
-            $newHead = $head->getNext();
-            $tail = $newHead;
-            for ($i = 1; $i < $this->length - 1; $i++) {
-                $tail = $tail->getNext();
+
+        $previousNode = $this->head;
+        for ($i = 1; $i < $this->length; $i++) {
+            $nodeToRemove = $previousNode->getNext();
+            if ($nodeToRemove->getValue() === $value) {
+                $this->unlinkAfter($previousNode);
+
+                return $this;
             }
-            $tail->setNext($newHead);
-            return new self(
-                $newHead,
-                $tail,
-                $this->length - 1
-            );
-        }
-        $current = $head;
-
-        for ($i = 0; $i < $this->length - 1; $i++) {
-            $next = $current->getNext();
-            if ($next->getValue() === $value) {
-                $current->setNext($next->getNext());
-                $newTail = $current;
-                if ($i !== $this->length - 2) {
-                    $newTail = $this->findTail($head, $this->length - 1);
-                }
-
-                return new self(
-                    $head,
-                    $newTail,
-                    $this->length - 1
-                );
-            }
-
-            $current = $next;
+            $previousNode = $nodeToRemove;
         }
 
         throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
     }
 
     /**
-     * Walks `$length - 1` steps forward from $head and returns the node
-     * reached — i.e. the last node of a (still-circular) chain of exactly
-     * $length nodes starting at $head.
+     * Removes the node after $previousNode (never the head), keeping the
+     * list circular and the tail up to date.
      */
-    private function findTail(SingleLinkedListNode $head,  int $length): SingleLinkedListNode
+    private function unlinkAfter(SingleLinkedListNode $previousNode): void
     {
-        $current = $head;
+        $nodeToRemove = $previousNode->getNext();
+        $previousNode->setNext($nodeToRemove->getNext());
+        $nodeToRemove->setNext(null);
 
-        for ($i = 1; $i < $length; $i++) {
-            $current = $current->getNext();
+        if ($nodeToRemove === $this->tail) {
+            $this->tail = $previousNode;
         }
-
-
-        return $current;
+        $this->length--;
     }
     /**
-     * Returns a new, empty list.
+     * Removes every node. Changes this list.
      *
      * @throws InvalidArgumentException if the list is already empty
      */
@@ -417,12 +326,17 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        // Break the circle so the nodes are not left pointing at each other.
+        $this->tail->setNext(null);
+        $this->head = null;
+        $this->tail = null;
+        $this->length = 0;
 
-        return new self();
+        return $this;
     }
     /**
-     * Returns a new single-node list holding just the current head's value
-     * (self-linked, so it stays circular).
+     * Removes every node except the head, which then points to itself.
+     * Changes this list.
      *
      * @throws InvalidArgumentException if the list is empty
      */
@@ -431,90 +345,61 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        $this->tail->setNext(null);
+        $this->head->setNext($this->head);
+        $this->tail = $this->head;
+        $this->length = 1;
 
-        $newHead = new SingleLinkedListNode($this->head->getValue());
-        $newHead->setNext($newHead);
-        return new self(
-            $newHead,
-            $newHead,
-            1
-        );
+        return $this;
     }
     // index start from 0
     /**
-     * Returns a new list with the node at $index (0-based) removed.
+     * Removes the node at $index (0-based). Changes this list.
      *
-     * @throws InvalidArgumentException if $index is out of bounds, or if
-     *                                   the list is empty
+     * @throws InvalidArgumentException if $index is out of bounds
      */
     public function removeAt(int $index): self
     {
         if ($index < 0 || $index >= $this->length) {
             throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
         }
-
-        if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
-        }
         if ($index === 0) {
             return $this->removeHead();
         }
 
-        $head = $this->cloneNodes();
-
-        $current = $head;
-
+        $previousNode = $this->head;
         for ($i = 0; $i < $index - 1; $i++) {
-            $current = $current->getNext();
+            $previousNode = $previousNode->getNext();
         }
+        $this->unlinkAfter($previousNode);
 
-        $nodeToRemove = $current->getNext();
-        $current->setNext($nodeToRemove->getNext());
-        // Removing the tail
-
-        $tail = $this->findTail(
-            $head,
-            $this->length - 1
-        );
-        return new self(
-            $head,
-            $tail,
-            $this->length - 1
-        );
+        return $this;
     }
     /**
-     * Returns a new list with the head node removed.
+     * Removes the head. Changes this list. O(1).
      *
      * @throws InvalidArgumentException if the list is empty
      */
     public function removeHead(): self
     {
-
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
         if ($this->length === 1) {
-            return self::empty();
+            return $this->clear();
         }
 
-        $newHead = $this->cloneNodes();
+        $oldHead = $this->head;
+        $this->head = $oldHead->getNext();
+        $this->tail->setNext($this->head);
+        $oldHead->setNext(null);
+        $this->length--;
 
-        $newHead = $newHead->getNext();
-
-        $newTail = $newHead;
-
-        for ($i = 1; $i < $this->length - 1; $i++) {
-            $newTail = $newTail->getNext();
-        }
-        $newTail->setNext($newHead);
-        return new self(
-            $newHead,
-            $newTail,
-            $this->length - 1
-        );
+        return $this;
     }
     /**
-     * Returns a new list with the tail node removed.
+     * Removes the tail. Changes this list. O(n): the node before the tail has
+     * to be found by walking from the head.
      *
      * @throws InvalidArgumentException if the list is empty
      */
@@ -524,24 +409,16 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
         if ($this->length === 1) {
-            return self::empty();
+            return $this->clear();
         }
 
-
-        $head = $this->cloneNodes();
-
-        $newTail = $head;
-        for ($i = 1; $i < $this->length - 1; $i++) {
-            $newTail = $newTail->getNext();
+        $previousNode = $this->head;
+        while ($previousNode->getNext() !== $this->tail) {
+            $previousNode = $previousNode->getNext();
         }
+        $this->unlinkAfter($previousNode);
 
-        $newTail->setNext($head);
-
-        return new self(
-            $head,
-            $newTail,
-            $this->length - 1
-        );
+        return $this;
     }
 
     // access
@@ -630,8 +507,8 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     // Transformations
     // two pointer solution
     /**
-     * Returns a new list with the node order reversed (the old head becomes
-     * the new tail and vice versa; the list stays circular).
+     * Reverses the list in place. The old head becomes the tail and still
+     * points to the new head. Changes this list.
      *
      * @throws InvalidArgumentException if the list is empty
      */
@@ -643,30 +520,18 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
             );
         }
 
-        if ($this->length === 1) {
-            return new self(
-                $this->head,
-                $this->tail,
-                1
-            );
-        }
-        $head = $this->cloneNodes();
-        $current = $head;
-        $previous = null;
+        $current = $this->head;
+        $previous = $this->tail;
         for ($i = 0; $i < $this->length; $i++) {
             $next = $current->getNext();
             $current->setNext($previous);
             $previous = $current;
             $current = $next;
         }
-        $newHead = $previous;
-        $newTail = $head;
-        $newTail->setNext($newHead);
-        return new self(
-            $newHead,
-            $newTail,
-            $this->length
-        );
+
+        [$this->head, $this->tail] = [$this->tail, $this->head];
+
+        return $this;
     }
     /**
      * Returns the list's nodes, head to tail, as a plain array.
