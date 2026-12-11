@@ -32,7 +32,13 @@ interface ILinkedList
     public function clearAndKeepHead(): self;
 
     // Access
-    public function get(int $index): SingleLinkedListNode;
+    /**
+     * Returns the value at $index (0-based), not the node. Previously returned
+     * the SingleLinkedListNode.
+     *
+     * @throws \InvalidArgumentException if $index is out of range
+     */
+    public function get(int $index): mixed;
     public function getTail(): SingleLinkedListNode;
     public function contains(mixed $value): SingleLinkedListNode;
     public function indexOf(mixed $value): int;

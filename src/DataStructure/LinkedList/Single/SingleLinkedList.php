@@ -326,12 +326,21 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
 
     /**
-     * get Node object based on index
+     * Returns the value stored at $index (0-based), not the node.
      *
-     * @param  mixed $index
-     * @return SingleLinkedListNode
+     * Before this change get() returned the node (SingleLinkedListNode /
+     * DoublyLinkedListNode); callers that did `get($i)->getValue()` now call
+     * `get($i)`. Returning the value keeps the list's links out of reach of
+     * callers. O(n).
+     *
+     * @param int $index 0-based position, from 0 to getLength() - 1
+     *
+     * @return mixed The value at $index (can be null if null was stored).
+     *
+     * @throws InvalidArgumentException With ErrorMessages::INDEX_OUT_OF_BOUND if
+     *                                  $index is out of range (also on an empty list)
      */
-    public function get(int $index): SingleLinkedListNode
+    public function get(int $index): mixed
     {
         if ($index < 0 || $index >= $this->length) {
             throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
@@ -346,7 +355,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
             $current = $current->getNext();
         }
 
-        return $current;
+        return $current->getValue();
     }
     public function getTail(): SingleLinkedListNode
     {

@@ -26,18 +26,18 @@ class CircularLinkedListTest extends TestCase
             return;
         }
 
-        $current = $list->get(0);
+        $current = $this->headNode($list);
         for ($i = 0; $i < $length; $i++) {
             $current = $current->getNext();
         }
         $this->assertSame(
-            $list->get(0),
+            $this->headNode($list),
             $current,
             'Walking length steps from the head should wrap back to the head.'
         );
 
         $this->assertSame(
-            $list->get(0),
+            $this->headNode($list),
             $list->getTail()->getNext(),
             "The tail's next node should wrap back to the head."
         );
@@ -76,7 +76,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::of([1]);
 
         $this->assertSame(1, $list->getLength());
-        $this->assertSame($list->get(0), $list->get(0)->getNext());
+        $this->assertSame($this->headNode($list), $this->headNode($list)->getNext());
         $this->assertIsCircular($list);
     }
 
@@ -622,11 +622,56 @@ class CircularLinkedListTest extends TestCase
 
     // --- Access: get / getTail / contains / indexOf ---
 
-    public function testGetReturnsNodeAtIndex(): void
+    public function testGetReturnsValueAtIndex(): void
+    {
+        $list = CircularLinkedList::of([10, 20, 30]);
+
+        $this->assertSame(10, $list->get(0));
+        $this->assertSame(20, $list->get(1));
+        $this->assertSame(30, $list->get(2));
+    }
+
+    public function testGetReturnsValueNotNode(): void
+    {
+        $list = CircularLinkedList::of(['a', 'b']);
+
+        $this->assertNotInstanceOf(SingleLinkedListNode::class, $list->get(0));
+        $this->assertSame('a', $list->get(0));
+    }
+
+    public function testGetReturnsStoredNullValue(): void
+    {
+        $list = CircularLinkedList::of([1, null, 3]);
+
+        $this->assertNull($list->get(1));
+    }
+
+    public function testGetReturnsSameObjectInstance(): void
+    {
+        $object = new \stdClass();
+        $list = CircularLinkedList::of([1, $object]);
+
+        $this->assertSame($object, $list->get(1));
+    }
+
+    public function testGetReflectsInPlaceChanges(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $this->assertSame(2, $list->get(1)->getValue());
+        $list->prepend(0)->removeTail();
+
+        $this->assertSame(0, $list->get(0));
+        $this->assertSame(2, $list->get(2));
+    }
+
+    public function testGetThrowsWhenListEmpty(): void
+    {
+        $list = CircularLinkedList::empty();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::INDEX_OUT_OF_BOUND);
+
+        $list->get(0);
     }
 
     public function testGetThrowsWhenIndexOutOfBound(): void
@@ -1031,8 +1076,7 @@ class CircularLinkedListTest extends TestCase
         }
 
         $values = [];
-        // get(0) throws on an empty list, so only ask for the first node when there is one.
-        $node = $list->getLength() > 0 ? $list->get(0) : null;
+        $node = $this->headNode($list);
         $last = null;
         for ($i = 0; $i < count($expected); $i++) {
             $values[] = $node->getValue();
@@ -1041,8 +1085,25 @@ class CircularLinkedListTest extends TestCase
         }
 
         $this->assertSame($expected, $values, "$message: values reached from the head");
-        $this->assertSame($list->get(0), $node, "$message: the tail must point back to the head");
+        foreach ($expected as $i => $value) {
+            $this->assertSame($value, $list->get($i), "$message: get($i)");
+        }
+        $this->assertSame($this->headNode($list), $node, "$message: the tail must point back to the head");
         $this->assertSame($last, $list->getTail(), "$message: getTail()");
         $this->assertCount(count($expected), iterator_to_array($list), "$message: foreach yields getLength() nodes");
+    }
+
+    /**
+     * The head node, or null for an empty list. get() returns values, so the
+     * node is taken from the first item foreach yields (stops after one item,
+     * so it is safe even if the chain were broken).
+     */
+    private function headNode(CircularLinkedList $list): ?SingleLinkedListNode
+    {
+        foreach ($list as $node) {
+            return $node;
+        }
+
+        return null;
     }
 }

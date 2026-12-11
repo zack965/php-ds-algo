@@ -41,7 +41,7 @@ class DoublyLinkedListTest extends TestCase
     {
         $list = DoublyLinkedList::of([1, 2, 3]);
 
-        $head = $list->get(0);
+        $head = $this->headNode($list);
         $second = $head->getNext();
         $third = $second->getNext();
 
@@ -74,7 +74,7 @@ class DoublyLinkedListTest extends TestCase
 
         $list = DoublyLinkedList::fromNodes($nodes);
 
-        $head = $list->get(0);
+        $head = $this->headNode($list);
         $second = $head->getNext();
         $third = $second->getNext();
 
@@ -169,7 +169,7 @@ class DoublyLinkedListTest extends TestCase
 
         $result = $list->prepend(1);
 
-        $newHead = $result->get(0);
+        $newHead = $this->headNode($result);
         $this->assertSame($newHead, $newHead->getNext()->getPrevious());
     }
 
@@ -262,7 +262,7 @@ class DoublyLinkedListTest extends TestCase
 
         $result = $list->insert(2, 1);
 
-        $middle = $result->get(1);
+        $middle = $result->toArray()[1];
         $this->assertSame(1, $middle->getPrevious()->getValue());
     }
 
@@ -609,11 +609,56 @@ class DoublyLinkedListTest extends TestCase
 
     // --- Access ---
 
-    public function testGetReturnsNodeAtIndex(): void
+    public function testGetReturnsValueAtIndex(): void
     {
         $list = DoublyLinkedList::of([10, 20, 30]);
 
-        $this->assertSame(20, $list->get(1)->getValue());
+        $this->assertSame(10, $list->get(0));
+        $this->assertSame(20, $list->get(1));
+        $this->assertSame(30, $list->get(2));
+    }
+
+    public function testGetReturnsValueNotNode(): void
+    {
+        $list = DoublyLinkedList::of(['a', 'b']);
+
+        $this->assertNotInstanceOf(DoublyLinkedListNode::class, $list->get(0));
+        $this->assertSame('a', $list->get(0));
+    }
+
+    public function testGetReturnsStoredNullValue(): void
+    {
+        $list = DoublyLinkedList::of([1, null, 3]);
+
+        $this->assertNull($list->get(1));
+    }
+
+    public function testGetReturnsSameObjectInstance(): void
+    {
+        $object = new \stdClass();
+        $list = DoublyLinkedList::of([1, $object]);
+
+        $this->assertSame($object, $list->get(1));
+    }
+
+    public function testGetReflectsInPlaceChanges(): void
+    {
+        $list = DoublyLinkedList::of([1, 2, 3]);
+
+        $list->prepend(0)->removeTail();
+
+        $this->assertSame(0, $list->get(0));
+        $this->assertSame(2, $list->get(2));
+    }
+
+    public function testGetThrowsWhenListEmpty(): void
+    {
+        $list = DoublyLinkedList::empty();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::INDEX_OUT_OF_BOUND);
+
+        $list->get(0);
     }
 
     public function testGetThrowsForNegativeIndex(): void
@@ -975,10 +1020,10 @@ class DoublyLinkedListTest extends TestCase
         $list = DoublyLinkedList::of([1, 2, 3]);
 
         $list->removeHead();
-        $this->assertNull($list->get(0)->getPrevious());
+        $this->assertNull($this->headNode($list)->getPrevious());
 
         $list->append(4)->reverse();
-        $this->assertNull($list->get(0)->getPrevious());
+        $this->assertNull($this->headNode($list)->getPrevious());
         $this->assertListStructure($list, [4, 3, 2]);
     }
 
@@ -992,8 +1037,7 @@ class DoublyLinkedListTest extends TestCase
         $this->assertSame(count($expected), $list->getLength(), "$message: getLength()");
 
         $forward = [];
-        // get(0) throws on an empty list, so only ask for the first node when there is one.
-        $node = $list->getLength() > 0 ? $list->get(0) : null;
+        $node = $this->headNode($list);
         $last = null;
         for ($steps = 0; $node !== null && $steps <= count($expected); $steps++) {
             $forward[] = $node->getValue();
@@ -1004,6 +1048,9 @@ class DoublyLinkedListTest extends TestCase
             $node = $node->getNext();
         }
         $this->assertSame($expected, $forward, "$message: values reached from the head");
+        foreach ($expected as $i => $value) {
+            $this->assertSame($value, $list->get($i), "$message: get($i)");
+        }
         $this->assertNull($node, "$message: the chain must end after the last node");
 
         if ($expected === []) {
@@ -1012,7 +1059,7 @@ class DoublyLinkedListTest extends TestCase
             return;
         }
 
-        $this->assertNull($list->get(0)->getPrevious(), "$message: head->previous must be null");
+        $this->assertNull($this->headNode($list)->getPrevious(), "$message: head->previous must be null");
         $this->assertSame($last, $list->getTail(), "$message: getTail()");
 
         $backward = [];
@@ -1022,5 +1069,19 @@ class DoublyLinkedListTest extends TestCase
             $node = $node->getPrevious();
         }
         $this->assertSame(array_reverse($expected), $backward, "$message: values reached backward from the tail");
+    }
+
+    /**
+     * The head node, or null for an empty list. get() returns values, so the
+     * node is taken from the first item foreach yields (stops after one item,
+     * so it is safe even if the chain were broken).
+     */
+    private function headNode(DoublyLinkedList $list): ?DoublyLinkedListNode
+    {
+        foreach ($list as $node) {
+            return $node;
+        }
+
+        return null;
     }
 }

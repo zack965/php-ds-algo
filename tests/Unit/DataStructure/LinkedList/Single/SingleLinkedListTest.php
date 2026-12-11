@@ -521,11 +521,56 @@ class SingleLinkedListTest extends TestCase
 
     // --- Access ---
 
-    public function testGetReturnsNodeAtIndex(): void
+    public function testGetReturnsValueAtIndex(): void
     {
         $list = SingleLinkedList::of([10, 20, 30]);
 
-        $this->assertSame(20, $list->get(1)->getValue());
+        $this->assertSame(10, $list->get(0));
+        $this->assertSame(20, $list->get(1));
+        $this->assertSame(30, $list->get(2));
+    }
+
+    public function testGetReturnsValueNotNode(): void
+    {
+        $list = SingleLinkedList::of(['a', 'b']);
+
+        $this->assertNotInstanceOf(SingleLinkedListNode::class, $list->get(0));
+        $this->assertSame('a', $list->get(0));
+    }
+
+    public function testGetReturnsStoredNullValue(): void
+    {
+        $list = SingleLinkedList::of([1, null, 3]);
+
+        $this->assertNull($list->get(1));
+    }
+
+    public function testGetReturnsSameObjectInstance(): void
+    {
+        $object = new \stdClass();
+        $list = SingleLinkedList::of([1, $object]);
+
+        $this->assertSame($object, $list->get(1));
+    }
+
+    public function testGetReflectsInPlaceChanges(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $list->prepend(0)->removeTail();
+
+        $this->assertSame(0, $list->get(0));
+        $this->assertSame(2, $list->get(2));
+    }
+
+    public function testGetThrowsWhenListEmpty(): void
+    {
+        $list = SingleLinkedList::empty();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::INDEX_OUT_OF_BOUND);
+
+        $list->get(0);
     }
 
     public function testGetThrowsForNegativeIndex(): void
@@ -886,8 +931,7 @@ class SingleLinkedListTest extends TestCase
     private function assertListStructure(SingleLinkedList $list, array $expected, string $message = ''): void
     {
         $values = [];
-        // get(0) throws on an empty list, so only ask for the first node when there is one.
-        $node = $list->getLength() > 0 ? $list->get(0) : null;
+        $node = $this->headNode($list);
         $last = null;
         for ($steps = 0; $node !== null && $steps <= count($expected); $steps++) {
             $values[] = $node->getValue();
@@ -896,10 +940,27 @@ class SingleLinkedListTest extends TestCase
         }
 
         $this->assertSame($expected, $values, "$message: values reached from the head");
+        foreach ($expected as $i => $value) {
+            $this->assertSame($value, $list->get($i), "$message: get($i)");
+        }
         $this->assertNull($node, "$message: the chain must end after the last node");
         $this->assertSame(count($expected), $list->getLength(), "$message: getLength()");
         if ($expected !== []) {
             $this->assertSame($last, $list->getTail(), "$message: getTail()");
         }
+    }
+
+    /**
+     * The head node, or null for an empty list. get() returns values, so the
+     * node is taken from the first item foreach yields (stops after one item,
+     * so it is safe even if the chain were broken).
+     */
+    private function headNode(SingleLinkedList $list): ?SingleLinkedListNode
+    {
+        foreach ($list as $node) {
+            return $node;
+        }
+
+        return null;
     }
 }

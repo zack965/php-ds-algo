@@ -77,7 +77,7 @@ $list->clearAndKeepHead();  // one-node list holding the current head's value
 ### Access & search
 ```php
 $list->getTail();        // SingleLinkedListNode
-$list->get($index);      // SingleLinkedListNode at an index (get(0) is the head)
+$list->get($index);      // the value at an index, not the node (get(0) is the first value)
 $list->contains($value); // the matching node
 $list->indexOf($value);  // position of the value
 $list->getLength();
@@ -134,7 +134,7 @@ the original unchanged. The difference is that the **tail links back to the
 head**. For any non-empty list:
 
 ```php
-$list->getTail()->getNext() === $list->get(0); // true
+$list->getTail()->getNext()->getValue() === $list->get(0); // true
 ```
 
 Iteration, `toArray()`, `map()`, `filter()` and the other traversals visit

@@ -91,22 +91,10 @@ parameters:
 			path: src/DataStructure/LinkedList/Doubly/DoublyLinkedList.php
 
 		-
-			message: '#^PHPDoc tag @param for parameter \$index with type mixed is not subtype of native type int\.$#'
-			identifier: parameter.phpDocType
-			count: 1
-			path: src/DataStructure/LinkedList/Single/CircularLinkedList.php
-
-		-
 			message: '#^Strict comparison using \!\=\= between Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Single\\SingleLinkedListNode and null will always evaluate to true\.$#'
 			identifier: notIdentical.alwaysTrue
 			count: 1
 			path: src/DataStructure/LinkedList/Single/CircularLinkedList.php
-
-		-
-			message: '#^PHPDoc tag @param for parameter \$index with type mixed is not subtype of native type int\.$#'
-			identifier: parameter.phpDocType
-			count: 1
-			path: src/DataStructure/LinkedList/Single/SingleLinkedList.php
 
 		-
 			message: '#^Class Zack\\PhpDsAlgo\\DataStructure\\Set\\Set has @extends tag, but does not extend any class\.$#'

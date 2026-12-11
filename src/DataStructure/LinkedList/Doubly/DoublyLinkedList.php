@@ -356,7 +356,22 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         return $this;
     }
 
-    public function get(int $index): DoublyLinkedListNode
+    /**
+     * Returns the value stored at $index (0-based), not the node.
+     *
+     * Before this change get() returned the node (SingleLinkedListNode /
+     * DoublyLinkedListNode); callers that did `get($i)->getValue()` now call
+     * `get($i)`. Returning the value keeps the list's links out of reach of
+     * callers. O(n).
+     *
+     * @param int $index 0-based position, from 0 to getLength() - 1
+     *
+     * @return mixed The value at $index (can be null if null was stored).
+     *
+     * @throws InvalidArgumentException With ErrorMessages::INDEX_OUT_OF_BOUND if
+     *                                  $index is out of range (also on an empty list)
+     */
+    public function get(int $index): mixed
     {
         if ($index < 0 || $index >= $this->length) {
             throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
@@ -371,7 +386,7 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
             $current = $current->getNext();
         }
 
-        return $current;
+        return $current->getValue();
     }
     public function getTail(): DoublyLinkedListNode
     {

@@ -32,7 +32,13 @@ interface IDoublyLinkedList
     public function clearAndKeepHead(): self;
 
     // Access
-    public function get(int $index): DoublyLinkedListNode;
+    /**
+     * Returns the value at $index (0-based), not the node. Previously returned
+     * the DoublyLinkedListNode.
+     *
+     * @throws \InvalidArgumentException if $index is out of range
+     */
+    public function get(int $index): mixed;
     public function getTail(): DoublyLinkedListNode;
     public function contains(mixed $value): DoublyLinkedListNode;
     public function indexOf(mixed $value): int;

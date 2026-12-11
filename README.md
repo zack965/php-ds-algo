@@ -136,14 +136,14 @@ $list->clearAndKeepHead(); // truncates to just the head node
 #### Access
 
 ```php
-$list->get(1);        // SingleLinkedListNode at index 1
+$list->get(1);        // value at index 1 (not the node), throws if out of range
 $list->getTail();      // last node
 $list->contains(2);    // returns the matching node, or throws
 $list->indexOf(2);     // returns the index, or throws
 $list->getLength();    // int
 ```
 
-The head node is not exposed (there is no `getHead()`); use `get(0)` for the first node.
+`get()` returns the stored **value**, not a node (it used to return the `SingleLinkedListNode`, so `get($i)->getValue()` is now just `get($i)`). The head node is not exposed either (there is no `getHead()`); `get(0)` is the first value.
 
 #### Transformations & functional methods
 
@@ -179,7 +179,7 @@ use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList;
 
 $list = CircularLinkedList::of([1, 2, 3]);
 
-$list->getTail()->getNext() === $list->get(0); // true — the defining invariant
+$list->getTail()->getNext()->getValue() === $list->get(0); // true — the tail links back to the head
 
 $list = $list->append(4)->prepend(0);   // [0, 1, 2, 3, 4], still circular
 $list = $list->removeByValue(0);

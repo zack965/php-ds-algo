@@ -69,7 +69,7 @@ interface ISequentialStructure
     public function clearAndKeepHead(): self;
 
     // Access
-    public function get(int $index): NodeType;
+    public function get(int $index): mixed;     // the value, not the node
     public function getTail(): NodeType;
     public function contains(mixed $value): NodeType;
     public function indexOf(mixed $value): int;
