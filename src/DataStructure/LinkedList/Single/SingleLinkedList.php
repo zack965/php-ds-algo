@@ -261,6 +261,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        self::cleanupNodes($this->head);
         $this->head = null;
         $this->length = 0;
         $this->modCount++;
@@ -277,11 +278,30 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        $firstNode = $this->head->getNext();
         $this->head->setNext(null);
+        self::cleanupNodes($firstNode);
         $this->length = 1;
         $this->modCount++;
 
         return $this;
+    }
+
+    private function cleanupNodes(?SingleLinkedListNode $nodeStart): void
+    {
+        if ($nodeStart == null) {
+            return;
+        }
+        $current = $nodeStart;
+        while ($current !== null) {
+            $nextNode = $current->getNext();
+            $current->setNext(null);
+            $current = $nextNode;
+        }
+    }
+    public function __destruct()
+    {
+        self::cleanupNodes($this->head);
     }
     // index start from 0
     /**
@@ -488,9 +508,15 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $values = [];
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         while ($current !== null) {
             $values[] = $fn($current->getValue());
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -505,6 +531,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $values = [];
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         while ($current !== null) {
             $value = $current->getValue();
@@ -512,7 +539,11 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
             if ($fn($value)) {
                 $values[] = $value;
             }
-
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -523,9 +554,15 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $carry = $initial;
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         while ($current !== null) {
             $carry = $fn($carry, $current->getValue());
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -542,5 +579,15 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         }
         // A copy is a new list: the append() calls above must not count as changes.
         $this->modCount = 0;
+    }
+    public function equals(ILinkedList $other): bool
+    {
+        if ($this === $other) {
+            return true;
+        }
+        if ($this->length !== $other->getLength()) {
+            return false;
+        }
+        return $this->toArray() === $other->toArray();
     }
 }

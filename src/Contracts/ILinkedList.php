@@ -5,6 +5,7 @@ namespace Zack\PhpDsAlgo\Contracts;
 // Shared by SingleLinkedList, CircularLinkedList and DoublyLinkedList.
 interface ILinkedList
 {
+    public function equals(ILinkedList $other): bool;
     // Meta
     public function getLength(): int;
 

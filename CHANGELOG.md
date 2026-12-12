@@ -43,9 +43,12 @@ release by release, newest first. Format loosely follows
     strict `===` in all three lists (`SingleLinkedList`/`DoublyLinkedList` used loose `==`).
   - `foreach` is fail-fast: changing the list inside its own loop throws the new
     `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (extends `RuntimeException`)
-    at the next step. Not yet detected: a change on the last step, `clear()`/
-    `clearAndKeepHead()` in a `CircularLinkedList` loop, changes inside
-    `map()`/`filter()`/`reduce()` callbacks.
+    at the next step. `map()`/`filter()`/`reduce()` check after each callback too (all three
+    lists). Rule: a list must not be changed during any iteration (`foreach` or a
+    `map()`/`filter()`/`reduce()` callback). Not detected yet in `foreach`: a change on the last
+    step; in a `CircularLinkedList` loop, removals at the second-to-last step and
+    `clear()`/`clearAndKeepHead()`.
+  - `ILinkedList` gains `equals(ILinkedList $other): bool` (implementers must add it).
   - `fromNodes()`/`ofObjects()` error message comes from the new
     `ErrorMessages::LINKEDLIST_INVALID_NODE` and names the full node class
     (`DoublyLinkedList` used to name `SingleLinkedListNode`).
@@ -60,9 +63,24 @@ release by release, newest first. Format loosely follows
   - `foreach` yields the **values** (keyed `0, 1, 2, …`) instead of the nodes, so no public
     method exposes a node any more. `DoublyLinkedList` has no public backward traversal
     until a reverse iterator is added.
-- Added: `clone` on `SingleLinkedList`/`DoublyLinkedList` makes an independent copy (it used to
-  share the nodes, so changing the copy corrupted the original). `clone` on a non-empty
-  `CircularLinkedList` does not finish yet (known bug).
+- Added: `clone` on all three linked lists makes an independent copy (it used to share the
+  nodes, so changing the copy corrupted the original).
+- Added: `equals(ILinkedList $other): bool` on the three linked lists — same values in the same
+  order (strict `===`), across list types. Use it instead of `==`, which ends in a fatal `Error`
+  on equal circular/doubly lists and on long singly lists.
+- Fixed: freeing a `SingleLinkedList` (or `clear()`/`clearAndKeepHead()` on a
+  `CircularLinkedList`) of about 74,700+ values crashed PHP with a segmentation fault (the chain
+  was freed recursively). The lists now unlink their nodes one by one in `clear()`,
+  `clearAndKeepHead()` and a new `__destruct()`.
+- Fixed: `clone` on a non-empty `CircularLinkedList` never finished (it ran out of memory).
+- Fixed: changing a list inside a `map()`/`filter()`/`reduce()` callback now throws
+  `ConcurrentModificationException`, in all three lists. Before, `CircularLinkedList` crashed
+  with `Error: Call to a member function getValue() on null`, and in all three a callback that
+  appended made the call never return (`SingleLinkedList`/`DoublyLinkedList` also silently
+  stopped early when the visited value was removed).
+- Known: `unserialize()` of a linked list with 4,096+ values throws an uncaught `Error` from the
+  new destructor (it returned `false` before); `serialize()` fails from about 6,200 values; see
+  `stablize/DS/stabilizeLinkedList.md` §1.
 - Fixed: `SingleLinkedList::fromNodes()` / `DoublyLinkedList::fromNodes()` (and `ofObjects()`)
   linked the caller's nodes in place, keeping their old links (wrong `getLength()` for
   pre-linked nodes, a cycle for the same node twice, a doubly head with a `previous`) and

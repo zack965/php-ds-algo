@@ -140,13 +140,28 @@ foreach ($list as $value) {
 
 This turns "the loop silently skipped or repeated values" into a clear error.
 To remove values while walking, collect them first, or use `filter()` to build
-a new list. (Not detected yet: a change while the last value is visited, and
-changes inside `map()`/`filter()`/`reduce()` callbacks.)
+a new list. The rule is the same for `map()`/`filter()`/`reduce()`: changing
+the list from inside their callbacks throws `ConcurrentModificationException`
+right after that callback. (Not detected yet: a change in `foreach` while the
+last value is visited.)
 
 ### Copying
 `clone $list` copies the chain into new nodes, so the copy and the original
 are independent: changing one never changes the other. (Before, `clone`
 shared the nodes and a change to the copy corrupted the original.)
+
+### Comparing
+`$a->equals($b)` is `true` when `$b` (any of the three list types) holds the
+same values in the same order, compared with strict `===`. Never use `==` on
+two lists: PHP compares their private nodes recursively, which stops the
+script with a fatal `Error` on long (or circular) lists.
+
+### Long lists
+Removing nodes (`clear()`, `clearAndKeepHead()`) and dropping a list unlink
+the nodes one at a time, so a list of any size is freed safely. Still to fix:
+`serialize()` fails from about 6,200 values (store `toArray()` instead), and
+`fromIterable()` with a generator that throws after about 74,700 values
+crashes the process.
 
 ### Errors
 Invalid operations throw `InvalidArgumentException` with a message from
@@ -192,11 +207,11 @@ Iteration, `toArray()`, `map()`, `filter()` and the other traversals visit
 each element exactly once (they count `length` steps instead of waiting for a
 `null`), so you use them the same way as on a regular list.
 
-It compares values with strict `===` and its `foreach` is fail-fast, like
-`SingleLinkedList`. Two known gaps: `clear()`/`clearAndKeepHead()` inside its
-`foreach` end the loop silently instead of throwing, and `clone` on a
-non-empty circular list never finishes yet — copy one with
-`CircularLinkedList::fromIterable($list)`.
+It compares values with strict `===`, and its `foreach` and its
+`map()`/`filter()`/`reduce()` callbacks are fail-fast, like `SingleLinkedList`. `clone`
+makes an independent copy in O(n). One known gap: `clear()`/
+`clearAndKeepHead()` inside its `foreach` end the loop silently instead of
+throwing.
 
 Circular lists are a natural fit for **round-robin** and **cyclic** problems.
 Examples include rotating turns between players, scheduling tasks in a

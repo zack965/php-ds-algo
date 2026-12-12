@@ -69,12 +69,20 @@ The API matches [`SingleLinkedList`](01-single-linked-list.md):
   `clear`, `clearAndKeepHead`
 - **Access:** `get` and `getTail` (values, not nodes), `contains`
   (`true`/`false`, strict `===`), `indexOf`, `getLength`
+- **Comparing:** `equals($other)` — same values in the same order, strict
+  `===`, any list type. Never use `==` on two lists: it ends in a fatal
+  `Error` ("Nesting level too deep") because of the `previous` links.
 - **Transformation:** `reverse`, `map`, `filter`, `reduce`, `toArray`
   (values; `toArrayValues` was removed)
 - **Iteration:** `foreach` over values, head to tail, keyed `0, 1, 2, …`
   (`IteratorAggregate`; it used to yield nodes). Fail-fast: changing the list
   inside the loop throws `ConcurrentModificationException`.
 - **Copying:** `clone $list` makes an independent copy (new nodes).
+- **Freeing:** `clear()`, `clearAndKeepHead()` and the destructor unlink the
+  nodes (both `next` and `previous`) one at a time.
+- **Callbacks:** the list must not be changed inside a `map()`/`filter()`/
+  `reduce()` callback (same rule as `foreach`): a change throws
+  `ConcurrentModificationException` right after that callback.
 
 No public method returns a node, so the `previous` links can't be reached
 from outside, and there is **no backward iteration yet**. Until one is

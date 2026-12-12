@@ -342,6 +342,8 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
         // Break the circle so the nodes are not left pointing at each other.
+        self::cleanupNodes($this->head);
+
         $this->tail->setNext(null);
         $this->head = null;
         $this->tail = null;
@@ -361,13 +363,35 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        $firstNode = $this->head->getNext();
+        // how to call cleanupNodes
         $this->tail->setNext(null);
         $this->head->setNext($this->head);
+        if ($firstNode !== $this->head) {
+            self::cleanupNodes($firstNode);
+        }
         $this->tail = $this->head;
         $this->length = 1;
         $this->modCount++;
 
         return $this;
+    }
+
+    private function cleanupNodes(?SingleLinkedListNode $nodeStart): void
+    {
+        if ($nodeStart == null) {
+            return;
+        }
+        $current = $nodeStart;
+        while ($current !== null) {
+            $nextNode = $current->getNext();
+            $current->setNext(null);
+            $current = $nextNode;
+        }
+    }
+    public function __destruct()
+    {
+        self::cleanupNodes($this->head);
     }
     // index start from 0
     /**
@@ -595,9 +619,15 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $values = [];
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         for ($i = 0; $i < $this->length; $i++) {
             $values[] = $fn($current->getValue());
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -616,12 +646,18 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $values = [];
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         for ($i = 0; $i < $this->length; $i++) {
             $value = $current->getValue();
 
             if ($fn($value)) {
                 $values[] = $value;
+            }
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
             }
 
             $current = $current->getNext();
@@ -638,9 +674,15 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $carry = $initial;
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         for ($i = 0; $i < $this->length; $i++) {
             $carry = $fn($carry, $current->getValue());
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -648,15 +690,30 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     }
     public function __clone()
     {
-        $current = $this->head;
+        $originalHead = $this->head;
+
+        if ($originalHead === null) {
+            return;
+        }
+        $current = $originalHead;
         $this->head = null;
         $this->tail = null;
         $this->length = 0;
-        while ($current !== null) {
+        do {
             $this->append($current->getValue());
             $current = $current->getNext();
-        }
+        } while ($current !== $originalHead);
         // A copy is a new list: the append() calls above must not count as changes.
         $this->modCount = 0;
+    }
+    public function equals(ILinkedList $other): bool
+    {
+        if ($this === $other) {
+            return true;
+        }
+        if ($this->length !== $other->getLength()) {
+            return false;
+        }
+        return $this->toArray() === $other->toArray();
     }
 }

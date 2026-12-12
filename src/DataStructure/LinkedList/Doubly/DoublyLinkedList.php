@@ -283,6 +283,9 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+
+        self::cleanupNodes($this->head);
+
         $this->head = null;
         $this->length = 0;
         $this->modCount++;
@@ -298,11 +301,34 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-        $this->head->getNext()?->setPrevious(null);
+        $firstNode = $this->head->getNext();
         $this->head->setNext(null);
+        if ($firstNode !== null) {
+            $firstNode->setPrevious(null);
+            self::cleanupNodes($firstNode);
+        }
+
         $this->length = 1;
         $this->modCount++;
         return $this;
+    }
+
+    private function cleanupNodes(?DoublyLinkedListNode $nodeStart): void
+    {
+        if ($nodeStart == null) {
+            return;
+        }
+        $current = $nodeStart;
+        while ($current !== null) {
+            $nextNode = $current->getNext();
+            $current->setNext(null);
+            $current->setPrevious(null);
+            $current = $nextNode;
+        }
+    }
+    public function __destruct()
+    {
+        self::cleanupNodes($this->head);
     }
     // index start from 0
     /**
@@ -510,9 +536,15 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         $values = [];
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         while ($current !== null) {
             $values[] = $fn($current->getValue());
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -527,6 +559,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         $values = [];
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         while ($current !== null) {
             $value = $current->getValue();
@@ -534,7 +567,11 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             if ($fn($value)) {
                 $values[] = $value;
             }
-
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -545,9 +582,15 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         $carry = $initial;
 
         $current = $this->head;
+        $expectedModCount = $this->modCount;
 
         while ($current !== null) {
             $carry = $fn($carry, $current->getValue());
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $current->getNext();
         }
 
@@ -562,5 +605,15 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             $this->append($current->getValue());
             $current = $current->getNext();
         }
+    }
+    public function equals(ILinkedList $other): bool
+    {
+        if ($this === $other) {
+            return true;
+        }
+        if ($this->length !== $other->getLength()) {
+            return false;
+        }
+        return $this->toArray() === $other->toArray();
     }
 }

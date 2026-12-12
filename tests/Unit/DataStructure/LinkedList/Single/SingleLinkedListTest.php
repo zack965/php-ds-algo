@@ -1370,6 +1370,208 @@ class SingleLinkedListTest extends TestCase
         $this->assertSame([1, 2, 3], $seen);
     }
 
+    // Changing the list inside a map() / filter() / reduce() callback
+
+    /**
+     * @return array<string, array{callable(SingleLinkedList): mixed, list<int>}>
+     */
+    public static function changeInCallbackProvider(): array
+    {
+        // No change is allowed while the list is iterated, callbacks included.
+        // Before the check, a callback that appended made the loop run forever
+        // (it visited the new nodes too) and one that removed the visited value
+        // made it stop early without an error.
+        return [
+            'removeHead (the visited value)' => [fn ($l) => $l->removeHead(), [2, 3]],
+            'removeByValue (the visited value)' => [fn ($l) => $l->removeByValue(1), [2, 3]],
+            'removeAt(0) (the visited value)' => [fn ($l) => $l->removeAt(0), [2, 3]],
+            'append' => [fn ($l) => $l->append(4), [1, 2, 3, 4]],
+            'removeTail' => [fn ($l) => $l->removeTail(), [1, 2]],
+            'clear' => [fn ($l) => $l->clear(), []],
+            'reverse' => [fn ($l) => $l->reverse(), [3, 2, 1]],
+        ];
+    }
+
+    #[DataProvider('changeInCallbackProvider')]
+    public function testChangingTheListInsideAMapCallbackThrows(callable $change, array $expectedAfter): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+        $calls = 0;
+
+        $this->assertCallbackChangeThrows(function () use ($list, $change, &$calls): void {
+            $list->map(function ($value) use ($list, $change, &$calls) {
+                if (++$calls > 50) {
+                    $this->fail('the loop never stopped');
+                }
+                if ($calls === 1) {
+                    $change($list);
+                }
+                return $value;
+            });
+        });
+
+        $this->assertSame(1, $calls, 'map() stops right after the callback that changed the list');
+        $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
+    }
+
+    #[DataProvider('changeInCallbackProvider')]
+    public function testChangingTheListInsideAFilterCallbackThrows(callable $change, array $expectedAfter): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+        $calls = 0;
+
+        $this->assertCallbackChangeThrows(function () use ($list, $change, &$calls): void {
+            $list->filter(function () use ($list, $change, &$calls): bool {
+                if (++$calls > 50) {
+                    $this->fail('the loop never stopped');
+                }
+                if ($calls === 1) {
+                    $change($list);
+                }
+                return true;
+            });
+        });
+
+        $this->assertSame(1, $calls, 'filter() stops right after the callback that changed the list');
+        $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
+    }
+
+    #[DataProvider('changeInCallbackProvider')]
+    public function testChangingTheListInsideAReduceCallbackThrows(callable $change, array $expectedAfter): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+        $calls = 0;
+
+        $this->assertCallbackChangeThrows(function () use ($list, $change, &$calls): void {
+            $list->reduce(function ($carry) use ($list, $change, &$calls) {
+                if (++$calls > 50) {
+                    $this->fail('the loop never stopped');
+                }
+                if ($calls === 1) {
+                    $change($list);
+                }
+                return $carry;
+            }, 0);
+        });
+
+        $this->assertSame(1, $calls, 'reduce() stops right after the callback that changed the list');
+        $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
+    }
+
+    public function testReadingTheListInsideCallbacksDoesNotThrow(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $this->assertSame([3, 3, 3], $list->map(fn () => $list->getLength())->toArray());
+        $this->assertSame([2], $list->filter(fn ($v) => $list->indexOf($v) === 1)->toArray());
+        $this->assertSame(6, $list->reduce(fn ($c, $v) => $c + $list->get($v - 1), 0));
+    }
+
+    private function assertCallbackChangeThrows(callable $run): void
+    {
+        try {
+            $run();
+            $this->fail('Expected a ConcurrentModificationException');
+        } catch (ConcurrentModificationException $e) {
+            $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
+        }
+    }
+
+    // equals()
+
+    public function testEqualsIsTrueForTheSameValuesInTheSameOrder(): void
+    {
+        $this->assertTrue(SingleLinkedList::of([1, 'a', null])->equals(SingleLinkedList::of([1, 'a', null])));
+    }
+
+    public function testEqualsIsTrueForTwoEmptyListsAndForTheListItself(): void
+    {
+        $list = SingleLinkedList::of([1, 2]);
+
+        $this->assertTrue(SingleLinkedList::empty()->equals(SingleLinkedList::empty()));
+        $this->assertTrue($list->equals($list));
+    }
+
+    /**
+     * @return array<string, array{list<mixed>, list<mixed>}>
+     */
+    public static function unequalValuesProvider(): array
+    {
+        return [
+            'different order' => [[1, 2, 3], [3, 2, 1]],
+            'shorter' => [[1, 2, 3], [1, 2]],
+            'longer' => [[1, 2], [1, 2, 3]],
+            'one value differs' => [[1, 2, 3], [1, 9, 3]],
+            'empty vs not empty' => [[], [1]],
+            "'1' vs 1 (strict)" => [['1'], [1]],
+            'null vs 0 (strict)' => [[null], [0]],
+            'true vs 1 (strict)' => [[true], [1]],
+            '1.0 vs 1 (strict)' => [[1.0], [1]],
+        ];
+    }
+
+    #[DataProvider('unequalValuesProvider')]
+    public function testEqualsIsFalseWhenTheValuesDiffer(array $values, array $otherValues): void
+    {
+        $this->assertFalse(SingleLinkedList::of($values)->equals(SingleLinkedList::of($otherValues)));
+        $this->assertFalse(SingleLinkedList::of($otherValues)->equals(SingleLinkedList::of($values)));
+    }
+
+    public function testEqualsComparesObjectsByIdentity(): void
+    {
+        $object = new \stdClass();
+
+        $this->assertTrue(SingleLinkedList::of([$object])->equals(SingleLinkedList::of([$object])));
+        $this->assertFalse(SingleLinkedList::of([new \stdClass()])->equals(SingleLinkedList::of([new \stdClass()])));
+    }
+
+    public function testEqualsComparesValuesAcrossListTypes(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList::of([1, 2, 3])));
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList::of([1, 2, 3])));
+        $this->assertFalse($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList::of([1, 2])));
+    }
+
+    public function testEqualsDoesNotChangeEitherList(): void
+    {
+        $a = SingleLinkedList::of([1, 2, 3]);
+        $b = SingleLinkedList::of([1, 2, 3]);
+
+        $a->equals($b);
+
+        $this->assertListStructure($a, [1, 2, 3]);
+        $this->assertListStructure($b, [1, 2, 3]);
+    }
+
+    // Freeing nodes
+
+    public function testClearDetachesEveryRemovedNode(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+        $nodes = [$this->nodeAt($list, 0), $this->nodeAt($list, 1), $this->nodeAt($list, 2)];
+
+        $list->clear();
+
+        foreach ($nodes as $i => $node) {
+            $this->assertNull($node->getNext(), "removed node $i: next");
+        }
+        $this->assertListStructure($list, []);
+    }
+
+    public function testClearAndKeepHeadDetachesEveryRemovedNode(): void
+    {
+        $list = SingleLinkedList::of([1, 2, 3]);
+        $nodes = [1 => $this->nodeAt($list, 1), 2 => $this->nodeAt($list, 2)];
+
+        $list->clearAndKeepHead();
+
+        foreach ($nodes as $i => $node) {
+            $this->assertNull($node->getNext(), "removed node $i: next");
+        }
+        $this->assertListStructure($list, [1]);
+    }
 
     /**
      * Walks the nodes from the head and checks they hold exactly $expected,

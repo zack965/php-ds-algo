@@ -146,9 +146,14 @@ $list->getTail();      // last value, throws if the list is empty
 $list->contains(2);    // true / false (also false on an empty list)
 $list->indexOf(2);     // index of the first match, throws if not found or the list is empty
 $list->getLength();    // int
+$list->equals($other); // true if $other (any ILinkedList) holds the same values in the same order
 ```
 
 `get()`, `getTail()` and `toArray()` return **values**, not nodes (they used to return `SingleLinkedListNode`s, so `get($i)->getValue()` is now `get($i)`). There is no `getHead()`; `get(0)` is the first value. `get()` on an empty list throws `LINKEDLIST_IS_EMPTY` (like `getTail()`); an index outside `0 … getLength() - 1` on a non-empty list throws `INDEX_OUT_OF_BOUND`. `contains()` never throws: it returns `false` for a missing value and on an empty list. All lookups compare with strict `===` (`contains('1')` does not find `1`; a stored `NAN` is never found, and objects match only if they are the same instance).
+
+#### Comparing two lists
+
+Use `equals()`, **never `==`**. `equals(ILinkedList $other)` compares the values in order with strict `===` (objects by identity) and works across the three list types (`SingleLinkedList::of([1, 2])->equals(DoublyLinkedList::of([1, 2]))` is `true`). PHP's comparison operators (`==`, `!=`, `<`, `>`, `<=>`, and `in_array()`/`array_search()` without the strict flag) compare the lists' private nodes recursively: on two equal lists they stop the script with a fatal `Error` — *"Nesting level too deep"* for `CircularLinkedList` and `DoublyLinkedList` (from one value for Circular, two for Doubly), *"Maximum call stack size reached"* for a `SingleLinkedList` of about 47,000+ values.
 
 #### Transformations & functional methods
 
@@ -174,7 +179,7 @@ foreach ($list as $index => $value) {
 
 No public method returns a node any more, so code outside the list can't re-link it and break its length.
 
-**Don't change the list inside its own `foreach`.** Iteration is fail-fast: if a changing method (`append`, `prepend`, `insert*`, `remove*`, `clear*`, `reverse`) runs while a `foreach` is walking the list, the loop throws `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (a `RuntimeException`) at its next step. The change itself is kept. Reading (`get`, `contains`, `toArray`, `map`, …), nested loops and a change that throws (nothing changed) are fine. To remove items while walking, collect what to remove first, or build a new list with `filter()`.
+**A list must not be changed while it is being iterated**: not inside its own `foreach`, and not inside a `map()`/`filter()`/`reduce()` callback. Iteration is fail-fast: if a changing method (`append`, `prepend`, `insert*`, `remove*`, `clear*`, `reverse`) runs while a `foreach` is walking the list, the loop throws `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (a `RuntimeException`) at its next step. The change itself is kept. Reading (`get`, `contains`, `toArray`, `map`, …), nested loops and a change that throws (nothing changed) are fine. To remove items while walking, collect what to remove first, or build a new list with `filter()`.
 
 ```php
 foreach ($list as $value) {
@@ -182,11 +187,28 @@ foreach ($list as $value) {
 }
 ```
 
-Known gaps: a change made while the **last** value is being visited is not detected (the loop just ends), `clear()`/`clearAndKeepHead()` inside a `CircularLinkedList` loop end it silently, and the callbacks of `map()`/`filter()`/`reduce()` are not checked.
+The same rule applies to `map()`/`filter()`/`reduce()` callbacks, in all three lists: changing the list inside one throws `ConcurrentModificationException` right after that callback (the change is kept).
+
+```php
+$list->reduce(function ($carry, $value) use ($list) {
+    $list->append($value);   // ConcurrentModificationException after this callback
+    return $carry;
+}, 0);
+```
+
+Not enforced yet in `foreach` (bugs; the rule still applies): in `SingleLinkedList`/`DoublyLinkedList`, any change made while the **last** value is being visited is not detected (the loop just ends). In `CircularLinkedList`, removals and `reverse()` at the last value, removals at the second-to-last value, and `clear()`/`clearAndKeepHead()` at any value end the loop silently; changes that make the list longer are always detected.
 
 #### Copying
 
-`clone $list` gives an independent copy (new nodes, same values; objects stored in it are shared, as with arrays). Changing one list never changes the other. **`clone` on a non-empty `CircularLinkedList` currently never finishes** (it runs out of memory) — use `CircularLinkedList::fromIterable($list)` to copy one until that is fixed. Copying is O(n²) for now (the copy is built with `append()`); `fromIterable($list)` is O(n) for all three lists.
+`clone $list` gives an independent copy (new nodes, same values; objects stored in it are shared, as with arrays) for all three lists. Changing one list never changes the other. Cloning a `CircularLinkedList` is O(n); for `SingleLinkedList`/`DoublyLinkedList` it is O(n²) for now (the copy is built with `append()`, which walks to the end) — `fromIterable($list)` is O(n) for all three lists.
+
+#### Long lists
+
+A list frees its nodes one by one (in `clear()`, `clearAndKeepHead()` and its destructor), so dropping a list of any size is safe. (Before, PHP freed the chain recursively and a `SingleLinkedList`/`CircularLinkedList` of about 74,700+ values crashed the process with a segmentation fault.) Known limits that still crash:
+
+- `serialize($list)` fails with *"Maximum call stack size reached"* from about 6,200 values, and `unserialize()` of a list with 4,096 or more values throws an uncaught `Error` (*"Typed property …::$next must not be accessed before initialization"*) instead of returning `false`. Store `$list->toArray()` and rebuild with `of()` instead.
+- `SingleLinkedList::fromIterable()`/`CircularLinkedList::fromIterable()` with a generator that throws after about 74,700 values crash the process (segmentation fault) instead of passing the exception on.
+- `print_r()`/`var_dump()` of a list of a few thousand values runs out of memory (the output nests one level per node).
 
 All error paths throw `InvalidArgumentException` with a message from `Zack\PhpDsAlgo\Constants\ErrorMessages` (`LINKEDLIST_IS_EMPTY`, `INDEX_OUT_OF_BOUND`, `NO_NODE_WITH_THIS_VALUE`, `LINKEDLIST_VALUES_NOT_A_LIST`, `LINKEDLIST_INVALID_NODE`), except `ConcurrentModificationException` above.
 
@@ -209,7 +231,7 @@ $list->getTail();               // 1
 
 Because there's no `null` terminator to stop at, `getIterator()` (and every other traversal) is bounded by the tracked node count rather than a `while ($current !== null)` loop — `foreach` over a `CircularLinkedList` yields each value exactly once, not forever.
 
-All the same factories/insertion/removal/access/transformation/functional methods as `SingleLinkedList` are supported (`empty`, `of`, `fromNodes`, `fromIterable`, `ofObjects`, `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce`), throwing the same `ErrorMessages`-backed `InvalidArgumentException`s, with the same strict `===` comparison and the same fail-fast `foreach`.
+All the same factories/insertion/removal/access/transformation/functional methods as `SingleLinkedList` are supported (`empty`, `of`, `fromNodes`, `fromIterable`, `ofObjects`, `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `equals`, `reverse`, `toArray`, `map`, `filter`, `reduce`), throwing the same `ErrorMessages`-backed `InvalidArgumentException`s, with the same strict `===` comparison, the same fail-fast `foreach` and `map`/`filter`/`reduce` callbacks, and an independent O(n) `clone`.
 
 ---
 
@@ -236,7 +258,7 @@ foreach ($list as $value) {
 
 > **Note:** there is currently **no public way to walk a `DoublyLinkedList` backward**. `foreach` yields values head to tail, and the nodes (with their `previous` links) are no longer reachable from outside. A backward iterator is planned; until then use `array_reverse($list->toArray())`.
 
-Supported operations mirror `SingleLinkedList` exactly: `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce` — including fail-fast `foreach` and an independent `clone`.
+Supported operations mirror `SingleLinkedList` exactly: `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `equals`, `reverse`, `toArray`, `map`, `filter`, `reduce` — including fail-fast `foreach` and an independent `clone`.
 
 `DoublyLinkedListNode` differs slightly from `SingleLinkedListNode`: it has `getPrevious()`/`setPrevious(?DoublyLinkedListNode $previous)` in addition to `getNext()`/`setNext()`, but **has no `setValue()`** — nodes are value-immutable once created (only `SingleLinkedListNode` lets you mutate a node's value in place).
 
@@ -1235,6 +1257,8 @@ A few behaviors worth knowing before you rely on them — none of these are "wro
 - **`HashMap::get()` returns `null` both for a missing key and for a key whose value genuinely is `null`.** The two cases are indistinguishable from `get()`'s return value alone — call `hasKey()` first if that distinction matters.
 - **`MinHeap`/`MaxHeap` custom comparators must return exactly `-1`/`0`/`1`.** `heapifyDown()`'s child-selection compares the comparator's result against the literal `-1`, not its sign — a comparator written in the common `fn($a, $b) => $a - $b` style (returning an arbitrary signed magnitude) will misorder the heap once `extract()` or the array constructor runs. Always use `<=>` in a heap comparator. See [Heap](#heap-minheap--maxheap) above.
 - **`HashSet` objects hash by identity (`spl_object_id()`), while `HashTable`/`HashMap` hash objects by value (`serialize()`).** Two distinct object instances with identical properties will very likely land in different buckets in a `HashSet` but the same bucket in a `HashTable`/`HashMap` — membership is always `===` either way, so this only affects which bucket a lookup starts scanning, never correctness, but it's a real difference between structures that otherwise look alike. See [HashSet](#hashset) above.
+- **Never compare linked lists with `==`; use `equals()`.** `==`, `in_array()` and `array_search()` on two equal `CircularLinkedList`s or `DoublyLinkedList`s (and on long `SingleLinkedList`s) stop the script with a fatal `Error`. See [Comparing two lists](#comparing-two-lists).
+- **Don't `serialize()` a linked list of more than a few thousand values**, and never change a list during its own iteration (`foreach` or a `map()`/`filter()`/`reduce()` callback): it is not allowed, and throws `ConcurrentModificationException` (a few `foreach` cases are not detected yet). See [Long lists](#long-lists) and [Iteration](#iteration).
 - **`Set`/`HashSet` treat two `NAN` floats as equal to each other, unlike PHP's own `===`.** This is a deliberate carve-out in `GeneralArrayAlgorithms::equals()` (see [General Array Helpers](#general-array-helpers--generalarrayalgorithms) above) so that `contains()`/`hasValue()` and `remove()`/`delete()` agree with each other about a stored `NAN` — without it, a `NAN` could be reported present yet never actually removable.
 
 ---

@@ -229,12 +229,6 @@ parameters:
 			path: tests/Unit/DataStructure/LinkedList/Doubly/DoublyLinkedListTest.php
 
 		-
-			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertContainsOnlyInstancesOf\(\) with ''Zack\\\\PhpDsAlgo\\\\DataStructure\\\\LinkedList\\\\Single\\\\SingleLinkedListNode'' and list\<Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Single\\SingleLinkedListNode\> will always evaluate to true\.$#'
-			identifier: method.alreadyNarrowedType
-			count: 1
-			path: tests/Unit/DataStructure/LinkedList/Single/CircularLinkedListTest.php
-
-		-
 			message: '#^Parameter \#1 \$value of method Zack\\PhpDsAlgo\\DataStructure\\Set\\Set\<int\>\:\:add\(\) expects int, string given\.$#'
 			identifier: argument.type
 			count: 1

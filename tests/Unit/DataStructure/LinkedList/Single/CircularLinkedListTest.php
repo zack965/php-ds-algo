@@ -1183,7 +1183,6 @@ class CircularLinkedListTest extends TestCase
         $this->assertSame(1, $list->getLength());
     }
 
-
     public function testReverseTwiceRestoresOrder(): void
     {
         $list = CircularLinkedList::of([1, 2, 3, 4]);
@@ -1301,7 +1300,7 @@ class CircularLinkedListTest extends TestCase
     public static function changeDuringIterationProvider(): array
     {
         // clear() and clearAndKeepHead() are left out: on a circular list they don't throw
-        // yet (the loop is bounded by the new length, see stabilizeLinkedList.md §1.2).
+        // yet (the loop is bounded by the new length, see stabilizeLinkedList.md §2.1).
         return [
             'prepend' => [fn ($l) => $l->prepend(0), [0, 1, 2, 3]],
             'append' => [fn ($l) => $l->append(4), [1, 2, 3, 4]],
@@ -1421,6 +1420,311 @@ class CircularLinkedListTest extends TestCase
         $this->assertSame([1, 2, 3, 4], iterator_to_array($list));
     }
 
+    // clone
+
+    /**
+     * @return array<string, array{callable(CircularLinkedList): mixed, list<int>}>
+     */
+    public static function changeOnCloneProvider(): array
+    {
+        return [
+            'append' => [fn ($l) => $l->append(4), [1, 2, 3, 4]],
+            'prepend' => [fn ($l) => $l->prepend(0), [0, 1, 2, 3]],
+            'insert' => [fn ($l) => $l->insert(9, 1), [1, 9, 2, 3]],
+            'removeHead' => [fn ($l) => $l->removeHead(), [2, 3]],
+            'removeTail' => [fn ($l) => $l->removeTail(), [1, 2]],
+            'removeAt' => [fn ($l) => $l->removeAt(1), [1, 3]],
+            'removeByValue' => [fn ($l) => $l->removeByValue(3), [1, 2]],
+            'clear' => [fn ($l) => $l->clear(), []],
+            'clearAndKeepHead' => [fn ($l) => $l->clearAndKeepHead(), [1]],
+            'reverse' => [fn ($l) => $l->reverse(), [3, 2, 1]],
+        ];
+    }
+
+    #[DataProvider('changeOnCloneProvider')]
+    public function testChangingACloneDoesNotChangeTheOriginal(callable $change, array $expectedCopy): void
+    {
+        $original = CircularLinkedList::of([1, 2, 3]);
+        $copy = clone $original;
+
+        $change($copy);
+
+        $this->assertListStructure($copy, $expectedCopy, 'the copy changed');
+        $this->assertListStructure($original, [1, 2, 3], 'the original is untouched');
+    }
+
+    public function testChangingTheOriginalDoesNotChangeTheClone(): void
+    {
+        $original = CircularLinkedList::of([1, 2, 3]);
+        $copy = clone $original;
+
+        $original->append(4)->removeHead()->reverse();
+
+        $this->assertListStructure($original, [4, 3, 2]);
+        $this->assertListStructure($copy, [1, 2, 3]);
+    }
+
+    public function testCloneSharesNoNodes(): void
+    {
+        $original = CircularLinkedList::of([1, 2, 3]);
+        $copy = clone $original;
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->assertNotSame($this->nodeAt($original, $i), $this->nodeAt($copy, $i), "node $i");
+        }
+    }
+
+    public function testCloneOfAnEmptyList(): void
+    {
+        $original = CircularLinkedList::empty();
+        $copy = clone $original;
+
+        $copy->append(1);
+
+        $this->assertListStructure($original, []);
+        $this->assertListStructure($copy, [1]);
+    }
+
+    public function testCloneOfAOneValueList(): void
+    {
+        // Before the fix, __clone() looped until it met a null `next`, which a ring
+        // never has: cloning any non-empty list ran until memory was exhausted.
+        $original = CircularLinkedList::of([1]);
+        $copy = clone $original;
+
+        $this->assertListStructure($copy, [1]);
+        $this->assertNotSame($this->headNode($original), $this->headNode($copy));
+    }
+
+    public function testCloneKeepsValuesAndObjectIdentity(): void
+    {
+        $object = new \stdClass();
+        $original = CircularLinkedList::of([null, $object, 'a']);
+        $copy = clone $original;
+
+        $this->assertSame([null, $object, 'a'], $copy->toArray(), 'values are copied, objects by reference');
+    }
+
+    public function testACloneCanBeIteratedAndChangedDuringTheOriginalsForeach(): void
+    {
+        $original = CircularLinkedList::of([1, 2, 3]);
+        $seen = [];
+
+        foreach ($original as $value) {
+            $seen[] = $value;
+            if (count($seen) > 3) {
+                break;   // a clone sharing nodes would make this loop endless
+            }
+            $copy = clone $original;
+            $copy->append(count($seen));
+        }
+
+        $this->assertSame([1, 2, 3], $seen);
+        $this->assertListStructure($original, [1, 2, 3]);
+    }
+
+    // Changing the list inside a map() / filter() / reduce() callback
+
+    /**
+     * @return array<string, array{callable(CircularLinkedList): mixed, list<int>}>
+     */
+    public static function changeInCallbackProvider(): array
+    {
+        // No change is allowed while the list is iterated, callbacks included.
+        // Before the check, a callback that appended made the loop run forever
+        // (it visited the new nodes too) and one that removed the visited value
+        // made it stop early without an error.
+        return [
+            'removeHead (the visited value)' => [fn ($l) => $l->removeHead(), [2, 3]],
+            'removeByValue (the visited value)' => [fn ($l) => $l->removeByValue(1), [2, 3]],
+            'removeAt(0) (the visited value)' => [fn ($l) => $l->removeAt(0), [2, 3]],
+            'append' => [fn ($l) => $l->append(4), [1, 2, 3, 4]],
+            'removeTail' => [fn ($l) => $l->removeTail(), [1, 2]],
+            'clear' => [fn ($l) => $l->clear(), []],
+            'reverse' => [fn ($l) => $l->reverse(), [3, 2, 1]],
+        ];
+    }
+
+    #[DataProvider('changeInCallbackProvider')]
+    public function testChangingTheListInsideAMapCallbackThrows(callable $change, array $expectedAfter): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+        $calls = 0;
+
+        $this->assertCallbackChangeThrows(function () use ($list, $change, &$calls): void {
+            $list->map(function ($value) use ($list, $change, &$calls) {
+                if (++$calls > 50) {
+                    $this->fail('the loop never stopped');
+                }
+                if ($calls === 1) {
+                    $change($list);
+                }
+                return $value;
+            });
+        });
+
+        $this->assertSame(1, $calls, 'map() stops right after the callback that changed the list');
+        $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
+    }
+
+    #[DataProvider('changeInCallbackProvider')]
+    public function testChangingTheListInsideAFilterCallbackThrows(callable $change, array $expectedAfter): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+        $calls = 0;
+
+        $this->assertCallbackChangeThrows(function () use ($list, $change, &$calls): void {
+            $list->filter(function () use ($list, $change, &$calls): bool {
+                if (++$calls > 50) {
+                    $this->fail('the loop never stopped');
+                }
+                if ($calls === 1) {
+                    $change($list);
+                }
+                return true;
+            });
+        });
+
+        $this->assertSame(1, $calls, 'filter() stops right after the callback that changed the list');
+        $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
+    }
+
+    #[DataProvider('changeInCallbackProvider')]
+    public function testChangingTheListInsideAReduceCallbackThrows(callable $change, array $expectedAfter): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+        $calls = 0;
+
+        $this->assertCallbackChangeThrows(function () use ($list, $change, &$calls): void {
+            $list->reduce(function ($carry) use ($list, $change, &$calls) {
+                if (++$calls > 50) {
+                    $this->fail('the loop never stopped');
+                }
+                if ($calls === 1) {
+                    $change($list);
+                }
+                return $carry;
+            }, 0);
+        });
+
+        $this->assertSame(1, $calls, 'reduce() stops right after the callback that changed the list');
+        $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
+    }
+
+    public function testReadingTheListInsideCallbacksDoesNotThrow(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+
+        $this->assertSame([3, 3, 3], $list->map(fn () => $list->getLength())->toArray());
+        $this->assertSame([2], $list->filter(fn ($v) => $list->indexOf($v) === 1)->toArray());
+        $this->assertSame(6, $list->reduce(fn ($c, $v) => $c + $list->get($v - 1), 0));
+    }
+
+    private function assertCallbackChangeThrows(callable $run): void
+    {
+        try {
+            $run();
+            $this->fail('Expected a ConcurrentModificationException');
+        } catch (ConcurrentModificationException $e) {
+            $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
+        }
+    }
+
+    // equals()
+
+    public function testEqualsIsTrueForTheSameValuesInTheSameOrder(): void
+    {
+        $this->assertTrue(CircularLinkedList::of([1, 'a', null])->equals(CircularLinkedList::of([1, 'a', null])));
+    }
+
+    public function testEqualsIsTrueForTwoEmptyListsAndForTheListItself(): void
+    {
+        $list = CircularLinkedList::of([1, 2]);
+
+        $this->assertTrue(CircularLinkedList::empty()->equals(CircularLinkedList::empty()));
+        $this->assertTrue($list->equals($list));
+    }
+
+    /**
+     * @return array<string, array{list<mixed>, list<mixed>}>
+     */
+    public static function unequalValuesProvider(): array
+    {
+        return [
+            'different order' => [[1, 2, 3], [3, 2, 1]],
+            'shorter' => [[1, 2, 3], [1, 2]],
+            'longer' => [[1, 2], [1, 2, 3]],
+            'one value differs' => [[1, 2, 3], [1, 9, 3]],
+            'empty vs not empty' => [[], [1]],
+            "'1' vs 1 (strict)" => [['1'], [1]],
+            'null vs 0 (strict)' => [[null], [0]],
+            'true vs 1 (strict)' => [[true], [1]],
+            '1.0 vs 1 (strict)' => [[1.0], [1]],
+        ];
+    }
+
+    #[DataProvider('unequalValuesProvider')]
+    public function testEqualsIsFalseWhenTheValuesDiffer(array $values, array $otherValues): void
+    {
+        $this->assertFalse(CircularLinkedList::of($values)->equals(CircularLinkedList::of($otherValues)));
+        $this->assertFalse(CircularLinkedList::of($otherValues)->equals(CircularLinkedList::of($values)));
+    }
+
+    public function testEqualsComparesObjectsByIdentity(): void
+    {
+        $object = new \stdClass();
+
+        $this->assertTrue(CircularLinkedList::of([$object])->equals(CircularLinkedList::of([$object])));
+        $this->assertFalse(CircularLinkedList::of([new \stdClass()])->equals(CircularLinkedList::of([new \stdClass()])));
+    }
+
+    public function testEqualsComparesValuesAcrossListTypes(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList::of([1, 2, 3])));
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList::of([1, 2, 3])));
+        $this->assertFalse($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList::of([1, 2])));
+    }
+
+    public function testEqualsDoesNotChangeEitherList(): void
+    {
+        $a = CircularLinkedList::of([1, 2, 3]);
+        $b = CircularLinkedList::of([1, 2, 3]);
+
+        $a->equals($b);
+
+        $this->assertListStructure($a, [1, 2, 3]);
+        $this->assertListStructure($b, [1, 2, 3]);
+    }
+
+    // Freeing nodes
+
+    public function testClearDetachesEveryRemovedNode(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+        $nodes = [$this->nodeAt($list, 0), $this->nodeAt($list, 1), $this->nodeAt($list, 2)];
+
+        $list->clear();
+
+        foreach ($nodes as $i => $node) {
+            $this->assertNull($node->getNext(), "removed node $i: next");
+        }
+        $this->assertListStructure($list, []);
+    }
+
+    public function testClearAndKeepHeadDetachesEveryRemovedNode(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+        $nodes = [1 => $this->nodeAt($list, 1), 2 => $this->nodeAt($list, 2)];
+
+        $list->clearAndKeepHead();
+
+        foreach ($nodes as $i => $node) {
+            $this->assertNull($node->getNext(), "removed node $i: next");
+        }
+        $this->assertListStructure($list, [1]);
+    }
 
     /**
      * Walks getLength() nodes from the head and checks they hold exactly
