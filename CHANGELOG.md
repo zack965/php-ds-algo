@@ -29,6 +29,30 @@ release by release, newest first. Format loosely follows
   (and `src/Algorithmes/Graph/…`) in the README, `articles/06`, `articles/12`, `TODO.md`,
   `PathToOnePointO.md` and `missing.md`, matching where the code actually lives after the
   graph-folder reorganisation.
+- **Breaking — linked lists** (`SingleLinkedList`, `CircularLinkedList`, `DoublyLinkedList`):
+  - Mutable instead of persistent: insert/remove/clear/`reverse` methods change the list in
+    place and return `$this` (chainable); `map()`/`filter()` still return a new list.
+  - `getHead()` removed; `get(int $index)`, `getTail()` and `toArray()` return **values**
+    instead of nodes (`get($i)->getValue()` → `get($i)`); `toArrayValues()` removed (use
+    `toArray()`).
+  - `contains()` returns `bool` (`true`; a missing value still throws
+    `NO_NODE_WITH_THIS_VALUE`, an empty list `LINKEDLIST_IS_EMPTY`).
+  - `insertBeforeNode()`/`insertAfterNode()` renamed to `insertBefore()`/`insertAfter()`.
+  - `IDoublyLinkedList` removed; `DoublyLinkedList` implements `ILinkedList`.
+  - `of()` and `fromIterable()` (for arrays) throw `InvalidArgumentException` (`ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST`,
+    new constant) when the array isn't a list (`array_is_list()` false), instead of
+    reading `$values[0]`, `$values[1]`, … and silently storing `null` with a warning.
+  - `DoublyLinkedList::fromIterable()` reads with `foreach` (like the other two lists) instead of
+    `count()` + `$values[$i]`: generators work (they threw `TypeError`) and iterators with
+    keys other than `0, 1, 2, …` give their values (they gave `null` plus a warning).
+  - `foreach` yields the **values** (keyed `0, 1, 2, …`) instead of the nodes, so no public
+    method exposes a node any more. `DoublyLinkedList` has no public backward traversal
+    until a reverse iterator is added.
+- Fixed: `SingleLinkedList::fromNodes()` / `DoublyLinkedList::fromNodes()` (and `ofObjects()`)
+  linked the caller's nodes in place, keeping their old links (wrong `getLength()` for
+  pre-linked nodes, a cycle for the same node twice, a doubly head with a `previous`) and
+  changing them on later `append()`s. They now copy the values into new nodes, like
+  `CircularLinkedList::fromNodes()`.
 
 ## [v0.5.0] — 2026-09-12
 

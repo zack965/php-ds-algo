@@ -70,7 +70,7 @@ use Zack\PhpDsAlgo\DataStructure\Stack\ArrayStack;
 use Zack\PhpDsAlgo\Algorithmes\ArraySortAlgorythmes;
 
 $list = SingleLinkedList::of([3, 1, 2])->append(4)->prepend(0);
-echo implode(', ', $list->toArrayValues()); // 0, 3, 1, 2, 4
+echo implode(', ', $list->toArray()); // 0, 3, 1, 2, 4
 
 $stack = ArrayStack::of(1, 2, 3);
 echo $stack->pop(); // 3
@@ -83,11 +83,11 @@ echo implode(', ', $sorted); // 1, 2, 3, 4, 5
 
 ## Data Structures
 
-All data structures live under `src/DataStructure/`. **`SingleLinkedList`, `DoublyLinkedList`, and `Graph` are persistent/immutable**: operations that look like mutations (`append`, `insert`, `removeAt`, `addNode`, ...) never change the receiver — they return a **new instance** and leave the original untouched. **`ArrayStack`, `Queue`, `Heap` (`MinHeap`/`MaxHeap`), `PriorityQueue`, `HashTable`, and `HashMap` are the opposite: genuinely mutable.** `ArrayStack`'s and `Queue`'s "mutating" methods change the object in place and return `$this` for chaining; `Heap`'s, `PriorityQueue`'s, `HashTable`'s, and `HashMap`'s `insert()`/`put()`/`clear()` also mutate in place but return `void` — no chaining (see [Heap](#heap-minheap--maxheap), [PriorityQueue](#priorityqueue), [HashTable](#hashtable), and [HashMap](#hashmap) below). **`Set` mixes both styles on one class**: `add()`/`remove()`/`clear()` mutate it in place, but `union()`/`intersection()`/`difference()` are pure and always return a **new** `Set`, leaving both operands untouched (see [Set](#set) below). **`HashSet` is fully mutable**, same shape as `HashTable`/`HashMap` (see [HashSet](#hashset) below). Keep this split in mind — it's the single biggest behavioral difference between the groups.
+All data structures live under `src/DataStructure/`. **`SingleLinkedList`, `CircularLinkedList` and `DoublyLinkedList` are mutable and chainable**: `append`, `insert`, `removeAt`, `reverse`, ... change the list in place and return `$this`; only `map()`/`filter()` return a **new** list (see [SingleLinkedList](#singlelinkedlist) below). **`Graph` is persistent/immutable**: operations that look like mutations (`addNode`, ...) never change the receiver — they return a **new instance** and leave the original untouched. **`ArrayStack`, `Queue`, `Heap` (`MinHeap`/`MaxHeap`), `PriorityQueue`, `HashTable`, and `HashMap` are the opposite: genuinely mutable.** `ArrayStack`'s and `Queue`'s "mutating" methods change the object in place and return `$this` for chaining; `Heap`'s, `PriorityQueue`'s, `HashTable`'s, and `HashMap`'s `insert()`/`put()`/`clear()` also mutate in place but return `void` — no chaining (see [Heap](#heap-minheap--maxheap), [PriorityQueue](#priorityqueue), [HashTable](#hashtable), and [HashMap](#hashmap) below). **`Set` mixes both styles on one class**: `add()`/`remove()`/`clear()` mutate it in place, but `union()`/`intersection()`/`difference()` are pure and always return a **new** `Set`, leaving both operands untouched (see [Set](#set) below). **`HashSet` is fully mutable**, same shape as `HashTable`/`HashMap` (see [HashSet](#hashset) below). Keep this split in mind — it's the single biggest behavioral difference between the groups.
 
 ### SingleLinkedList
 
-`Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList` — implements `ILinkedList`, `IteratorAggregate`. Private constructor; build one via a static factory.
+`Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList` — implements `ILinkedList`, `IteratorAggregate`. Private constructor; build one via a static factory. **Mutable**: methods that change the list do it in place and return `$this`, so calls can be chained.
 
 #### Creating a list
 
@@ -96,33 +96,38 @@ use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList;
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedListNode;
 
 SingleLinkedList::empty();                 // empty list
-SingleLinkedList::of([1, 2, 3]);           // from an array of values
-SingleLinkedList::fromIterable($generator); // from any iterable (foreach-based)
+SingleLinkedList::of([1, 2, 3]);           // from a list (keys 0, 1, 2, …)
+SingleLinkedList::of([5 => 'a']);          // throws: not a list
+SingleLinkedList::fromIterable($generator); // arrays must be lists; other iterables: keys ignored
 SingleLinkedList::fromNodes([
     new SingleLinkedListNode(1),
     new SingleLinkedListNode(2),
-]);                                        // from pre-built nodes (linked together for you)
+]);                                        // values of the given nodes, copied into new nodes
 SingleLinkedList::ofObjects($nodes);       // alias for fromNodes()
 ```
 
-#### Insertion (each call returns a new list)
+`of()` requires a real list (`array_is_list()`: keys exactly `0, 1, 2, …` in order) and throws `InvalidArgumentException` with `ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST` otherwise — for example for `[5 => 'a']`, `['x' => 1]` or keys out of order. `fromIterable()` applies the same rule to **arrays**; generators and other iterators are read in order and their keys ignored (all three lists). Pass `array_values($array)` to drop an array's keys.
+
+`fromNodes()`/`ofObjects()` only read the **values** of the nodes you pass: the list builds its own nodes, ignores any links the given nodes already have, and never changes them afterwards (all three lists).
+
+#### Insertion (changes the list, returns `$this`)
 
 ```php
 $list = SingleLinkedList::of([2, 3]);
 
-$list->prepend(1);              // [1, 2, 3]
-$list->append(4);               // [2, 3, 4]
-$list->insert(99, 1);           // [2, 99, 3]  — insert 99 at index 1
-$list->insertBeforeNode(3, 99); // [2, 99, 3]  — insert 99 immediately before the node holding 3
-$list->insertAfterNode(2, 99);  // [2, 99, 3]  — insert 99 immediately after the node holding 2
+$list->prepend(1);           // [1, 2, 3]
+$list->append(4);            // [1, 2, 3, 4]
+$list->insert(99, 1);        // [1, 99, 2, 3, 4]  — insert 99 at index 1
+$list->insertBefore(3, 7);   // [1, 99, 2, 7, 3, 4] — insert 7 just before the first 3
+$list->insertAfter(3, 8);    // [1, 99, 2, 7, 3, 8, 4] — insert 8 just after the first 3
 
-// $list itself is untouched by all of the above — capture the return value:
-$list = $list->append(4);
+// or chained:
+$list = SingleLinkedList::of([2, 3])->prepend(1)->append(4); // [1, 2, 3, 4]
 ```
 
-`insertBeforeNode()`/`insertAfterNode()` locate the target by value (via `indexOf()`, loose `==` comparison) and throw `InvalidArgumentException` (`ErrorMessages::NO_NODE_WITH_THIS_VALUE`) if it isn't found. Inserting before the head or after the tail both work correctly (no need to special-case list boundaries yourself).
+`insertBefore()`/`insertAfter()` (renamed from `insertBeforeNode()`/`insertAfterNode()`) locate the target by value (via `indexOf()`, loose `==` comparison) and throw `InvalidArgumentException` (`ErrorMessages::NO_NODE_WITH_THIS_VALUE`) if it isn't found. Inserting before the head or after the tail both work.
 
-#### Removal
+#### Removal (changes the list, returns `$this`)
 
 ```php
 $list->removeByValue(2);  // removes the first node holding 2
@@ -130,41 +135,44 @@ $list->removeAt(0);       // removes by index
 $list->removeHead();
 $list->removeTail();
 $list->clear();           // empties the list — throws if already empty
-$list->clearAndKeepHead(); // truncates to just the head node
+$list->clearAndKeepHead(); // keeps only the first value — throws if empty
 ```
 
 #### Access
 
 ```php
-$list->get(1);        // value at index 1 (not the node), throws if out of range
-$list->getTail();      // last node
-$list->contains(2);    // returns the matching node, or throws
-$list->indexOf(2);     // returns the index, or throws
+$list->get(1);         // value at index 1, throws if out of range
+$list->getTail();      // last value, throws if the list is empty
+$list->contains(2);    // true — throws if not found (it never returns false)
+$list->indexOf(2);     // index of the first match, throws if not found
 $list->getLength();    // int
 ```
 
-`get()` returns the stored **value**, not a node (it used to return the `SingleLinkedListNode`, so `get($i)->getValue()` is now just `get($i)`). The head node is not exposed either (there is no `getHead()`); `get(0)` is the first value.
+`get()`, `getTail()` and `toArray()` return **values**, not nodes (they used to return `SingleLinkedListNode`s, so `get($i)->getValue()` is now `get($i)`). There is no `getHead()`; `get(0)` is the first value. `contains()` returns `bool` but still throws `NO_NODE_WITH_THIS_VALUE` when the value is missing and `LINKEDLIST_IS_EMPTY` on an empty list, so wrap it in `try` or check `getLength()` first.
 
 #### Transformations & functional methods
 
 ```php
-$list->reverse();                              // new, reversed list
-$list->toArray();                              // SingleLinkedListNode[]
-$list->toArrayValues();                        // raw values, e.g. [1, 2, 3]
-$list->map(fn($v) => $v * 2);                  // new list
-$list->filter(fn($v) => $v % 2 === 0);         // new list
+$list->reverse();                              // reverses in place, returns $this
+$list->toArray();                              // values, e.g. [1, 2, 3]
+$list->map(fn($v) => $v * 2);                  // new list, original unchanged
+$list->filter(fn($v) => $v % 2 === 0);         // new list, original unchanged
 $list->reduce(fn($carry, $v) => $carry + $v, 0); // scalar
 ```
 
+`toArrayValues()` was removed — `toArray()` now returns the values.
+
 #### Iteration
 
-`SingleLinkedList` implements `IteratorAggregate` — `foreach` yields **`SingleLinkedListNode` objects**, not raw values:
+`SingleLinkedList` implements `IteratorAggregate` — `foreach` yields the **values**, keyed `0, 1, 2, …` like an array (it used to yield `SingleLinkedListNode` objects):
 
 ```php
-foreach ($list as $node) {
-    echo $node->getValue();
+foreach ($list as $index => $value) {
+    echo "$index: $value\n";
 }
 ```
+
+No public method returns a node any more, so code outside the list can't re-link it and break its length.
 
 All error paths throw `InvalidArgumentException` with a message from `Zack\PhpDsAlgo\Constants\ErrorMessages` (`LINKEDLIST_IS_EMPTY`, `INDEX_OUT_OF_BOUND`, `NO_NODE_WITH_THIS_VALUE`).
 
@@ -172,58 +180,58 @@ All error paths throw `InvalidArgumentException` with a message from `Zack\PhpDs
 
 ### CircularLinkedList
 
-`Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList` — implements `ILinkedList`, `IteratorAggregate`. Same persistent/immutable pattern, static factories, and method surface as `SingleLinkedList` above (reuses `SingleLinkedListNode`) — the one difference is that the tail's `next` wraps back around to the head instead of pointing to `null`:
+`Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList` — implements `ILinkedList`, `IteratorAggregate`. Same mutable behavior, static factories and method surface as `SingleLinkedList` above (reuses `SingleLinkedListNode`) — the difference is that the tail's `next` wraps back around to the head instead of pointing to `null`. It also keeps a `tail` reference, so `prepend()`, `append()`, `removeHead()` and `getTail()` are O(1).
 
 ```php
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList;
 
 $list = CircularLinkedList::of([1, 2, 3]);
 
-$list->getTail()->getNext()->getValue() === $list->get(0); // true — the tail links back to the head
-
-$list = $list->append(4)->prepend(0);   // [0, 1, 2, 3, 4], still circular
-$list = $list->removeByValue(0);
-$list = $list->reverse();               // old tail becomes new head, still wraps around
+$list->append(4)->prepend(0);   // [0, 1, 2, 3, 4], still circular
+$list->removeByValue(0);        // [1, 2, 3, 4]
+$list->reverse();               // [4, 3, 2, 1] — old tail becomes the head, still wraps around
+$list->getTail();               // 1
 ```
 
-Because there's no `null` terminator to stop at, `getIterator()` (and every other traversal) is bounded by the tracked node count rather than a `while ($current !== null)` loop — `foreach` over a `CircularLinkedList` still yields exactly its nodes once each, not forever.
+Because there's no `null` terminator to stop at, `getIterator()` (and every other traversal) is bounded by the tracked node count rather than a `while ($current !== null)` loop — `foreach` over a `CircularLinkedList` yields each value exactly once, not forever.
 
-All the same factories/insertion/removal/access/transformation/functional methods as `SingleLinkedList` are supported (`empty`, `of`, `fromNodes`, `fromIterable`, `ofObjects`, `prepend`, `append`, `insert`, `insertBeforeNode`, `insertAfterNode`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `toArrayValues`, `map`, `filter`, `reduce`), throwing the same `ErrorMessages`-backed `InvalidArgumentException`s.
+All the same factories/insertion/removal/access/transformation/functional methods as `SingleLinkedList` are supported (`empty`, `of`, `fromNodes`, `fromIterable`, `ofObjects`, `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce`), throwing the same `ErrorMessages`-backed `InvalidArgumentException`s. One difference: `contains()`/`indexOf()` (and so `insertBefore()`/`insertAfter()`/`removeByValue()`) compare with strict `===` here, while `SingleLinkedList`/`DoublyLinkedList` use loose `==` (`contains('1')` finds `1` there, not here).
 
 ---
 
 ### DoublyLinkedList
 
-`Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList` — implements `IDoublyLinkedList`, `IteratorAggregate` (note: **not** `ILinkedList` — it's a separate interface). Same persistent/immutable pattern and near-identical API surface to `SingleLinkedList`, plus backward traversal via `DoublyLinkedListNode::getPrevious()`.
+`Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList` — implements `ILinkedList`, `IteratorAggregate` (the separate `IDoublyLinkedList` interface was removed; all three lists now share `ILinkedList`). Same mutable behavior and API as `SingleLinkedList`; each node also links to the previous one (`DoublyLinkedListNode::getPrevious()`), which the list uses internally.
 
 ```php
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList;
 
 $list = DoublyLinkedList::of([1, 2, 3]);
 
-$list = $list->append(4)->prepend(0);          // [0, 1, 2, 3, 4]
-$list = $list->insertBeforeNode(2, 99);        // insert 99 before the node holding 2
-$list = $list->insertAfterNode(2, 99);         // insert 99 after the node holding 2
-$list = $list->removeByValue(99);
-$list = $list->removeAt(0);
-$list = $list->reverse();
+$list->append(4)->prepend(0);   // [0, 1, 2, 3, 4]
+$list->insertBefore(2, 99);     // [0, 1, 99, 2, 3, 4]
+$list->insertAfter(2, 98);      // [0, 1, 99, 2, 98, 3, 4]
+$list->removeByValue(99);
+$list->removeAt(0);
+$list->reverse();
 
-foreach ($list as $node) {
-    echo $node->getValue(), ' prev=', $node->getPrevious()?->getValue();
+foreach ($list as $value) {
+    echo $value, ' ';               // 4 3 98 2 1
 }
 ```
 
-Supported operations mirror `SingleLinkedList` exactly: `prepend`, `append`, `insert`, `insertBeforeNode`, `insertAfterNode`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `toArrayValues`, `map`, `filter`, `reduce`.
+> **Note:** there is currently **no public way to walk a `DoublyLinkedList` backward**. `foreach` yields values head to tail, and the nodes (with their `previous` links) are no longer reachable from outside. A backward iterator is planned; until then use `array_reverse($list->toArray())`.
+
+Supported operations mirror `SingleLinkedList` exactly: `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce`.
 
 `DoublyLinkedListNode` differs slightly from `SingleLinkedListNode`: it has `getPrevious()`/`setPrevious(?DoublyLinkedListNode $previous)` in addition to `getNext()`/`setNext()`, but **has no `setValue()`** — nodes are value-immutable once created (only `SingleLinkedListNode` lets you mutate a node's value in place).
 
-> **Gotcha:** `DoublyLinkedList::fromIterable()` only works with a real `array` (or another `Countable` + `ArrayAccess` iterable) — it internally does `count($values)` and `$values[$i]` index access, so passing a `Generator` throws a `TypeError`/`Error`. `SingleLinkedList::fromIterable()` doesn't have this restriction (it uses a plain `foreach`). If you need to build a `DoublyLinkedList` from a generator, collect it into an array first: `DoublyLinkedList::fromIterable(iterator_to_array($generator))`.
 
 ---
 
 ### ArrayStack
 
-`Zack\PhpDsAlgo\DataStructure\Stack\ArrayStack` — implements `IStack`, `IteratorAggregate`. **Mutable** (unlike the linked lists above) — `push`/`pop`/`clear` change the stack in place.
+`Zack\PhpDsAlgo\DataStructure\Stack\ArrayStack` — implements `IStack`, `IteratorAggregate`. **Mutable** (like the linked lists above) — `push`/`pop`/`clear` change the stack in place.
 
 ```php
 use Zack\PhpDsAlgo\DataStructure\Stack\ArrayStack;
@@ -315,7 +323,7 @@ Two asymmetries worth knowing: **`enqueueFront()` does not check `isFull()`** ag
 
 ### Graph
 
-`Zack\PhpDsAlgo\DataStructure\Graph\Graph` — implements `IGraph`. **Persistent/immutable** like the linked lists. Supports directed/undirected and weighted/unweighted graphs, backed by an adjacency list of `GraphEdge` objects.
+`Zack\PhpDsAlgo\DataStructure\Graph\Graph` — implements `IGraph`. **Persistent/immutable** (unlike the linked lists, which are mutable). Supports directed/undirected and weighted/unweighted graphs, backed by an adjacency list of `GraphEdge` objects.
 
 ```php
 use Zack\PhpDsAlgo\DataStructure\Graph\Graph;
@@ -878,7 +886,7 @@ Same as `HashTable`/`HashMap`: `insert()` doubles the capacity (via `resize()`) 
 
 ### BinaryTree & BinarySearchTree
 
-`Zack\PhpDsAlgo\DataStructure\Tree\BinaryTree` and `...\BinarySearchTree` — implement `IBinaryTree`/`IBinarySearchTree` (both extend the shared `ITree`), over a common `BinaryTreeNode` and a shared base class `AbstractTree`. **Mutable**, like `ArrayStack`/`Queue`/`Graph`/the heaps — not the clone-then-splice persistent pattern the linked lists use; `insert()`/`remove()`/`balance()` change nodes in place and return `$this` for chaining.
+`Zack\PhpDsAlgo\DataStructure\Tree\BinaryTree` and `...\BinarySearchTree` — implement `IBinaryTree`/`IBinarySearchTree` (both extend the shared `ITree`), over a common `BinaryTreeNode` and a shared base class `AbstractTree`. **Mutable**, like `ArrayStack`/`Queue`/`Graph`/the heaps — like the linked lists too; `insert()`/`remove()`/`balance()` change nodes in place and return `$this` for chaining.
 
 Both share, via `AbstractTree`:
 
@@ -1203,10 +1211,10 @@ A few behaviors worth knowing before you rely on them — none of these are "wro
 - **`Queue::front()`/`Queue::rear()` don't check for an empty queue**, despite `IQueue`'s docblock promising `@throws InvalidArgumentException`. Calling either on an empty queue just triggers a PHP "undefined array key" warning and returns `null`.
 - **`Queue`'s constructor doesn't reindex array keys** (no `array_values()`), unlike `ArrayStack::fromArray()`. Building a `Queue` from a non-sequential array (e.g. `[5 => 'a', 9 => 'b']`) will break `front()`/`rear()`, which assume index `0` and `count - 1`.
 - **`Deque::enqueueFront()` doesn't check `isFull()`, but `dequeueTail()` doesn't throw on empty.** Both break the symmetry with their inherited `Queue` counterparts (`enqueue()` checks capacity; `dequeue()` throws on empty) — see [Deque](#deque) above.
-- **`BinaryTree`/`BinarySearchTree` are mutable, unlike the linked lists above.** `insert()`/`remove()`/`balance()` change nodes in place and return `$this` for chaining — there's no clone-then-splice persistence here, matching `ArrayStack`/`Queue`/`Graph`/the heaps instead. See [BinaryTree & BinarySearchTree](#binarytree--binarysearchtree) above.
+- **`BinaryTree`/`BinarySearchTree` are mutable, like the linked lists above.** `insert()`/`remove()`/`balance()` change nodes in place and return `$this` for chaining, matching `ArrayStack`/`Queue`/the heaps. See [BinaryTree & BinarySearchTree](#binarytree--binarysearchtree) above.
 - **`AbstractTree::getIterator()` is in-order (left, node, right); `levelOrder()`/`toArray()` are breadth-first.** `foreach ($tree as $value)` and `$tree->toArray()` visit nodes in a genuinely different order on any tree with more than one level — don't assume they agree.
 - **`GraphEdge::getWeight()` returns `null` for an unweighted edge** — `int|float|null`, not `int|float`. Always null-check (or use `Graph::isWeighted()`) before doing arithmetic on it.
-- **A handful of defensive null/false guards are unreachable in practice.** `Graph::removeNode()`, and `insert()`/`removeAt()`/`get()` on both linked lists, each have a redundant guard clause that's already preceded by an equivalent bounds check earlier in the same method — under the classes' normal invariants they can never actually trigger. Harmless, just dead code.
+- **A handful of defensive null/false guards are unreachable in practice.** `Graph::removeNode()`, and `insert()`/`removeAt()`/`get()` on the linked lists, each have a redundant guard clause that's already preceded by an equivalent bounds check earlier in the same method — under the classes' normal invariants they can never actually trigger. Harmless, just dead code.
 - **`ArraySearchAlogorthme::interpolationSearchRecursive()` computes its estimated position with float division** and uses the (possibly fractional) result both as an array index and as a recursive `int` argument — PHP emits an implicit float-to-int-conversion deprecation notice in that case. It still returns the correct result; it's just noisy.
 - **`Graph::getAdjencyMetrix()` and `Graph::printAdjacencyMatrix()` spell "adjacency"/"matrix" inconsistently** — the getter matches the existing `getAdjency()` typo (`Adjency`, `Metrix`), while the printer spells both correctly. Same method pair, two different spellings; match whichever one you're calling.
 - **`HashMap::get()` returns `null` both for a missing key and for a key whose value genuinely is `null`.** The two cases are indistinguishable from `get()`'s return value alone — call `hasKey()` first if that distinction matters.
@@ -1238,7 +1246,7 @@ src/
 │   │   └── DijkstraAlgorithm/  # DijkstraAlgorithm, DijkstraAlgorithmDistance — stateful, not static, see above
 │   └── Strings/              # KMP — see String Matching section above
 ├── Constants/               # ErrorMessages
-├── Contracts/                # interfaces: ILinkedList, IDoublyLinkedList, IStack, IQueue, IDeque, IGraph, IHeap, IPriorityQueue, IHashTable, IHashMap, ISet, IHashSet
+├── Contracts/                # interfaces: ILinkedList (all three linked lists), IStack, IQueue, IDeque, IGraph, IHeap, IPriorityQueue, IHashTable, IHashMap, ISet, IHashSet
 │   └── Tree/                  # ITree, IBinaryTree, IBinarySearchTree
 ├── DataStructure/
 │   ├── LinkedList/Single/    # SingleLinkedList, SingleLinkedListNode, CircularLinkedList (reuses SingleLinkedListNode)

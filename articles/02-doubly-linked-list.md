@@ -2,30 +2,34 @@
 
 **Namespace:** `Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly`
 **Classes:** `DoublyLinkedList`, `DoublyLinkedListNode`
-**Contract:** `Zack\PhpDsAlgo\Contracts\IDoublyLinkedList`
+**Contract:** `Zack\PhpDsAlgo\Contracts\ILinkedList` (the separate
+`IDoublyLinkedList` was removed; all three lists share `ILinkedList`)
 
 ## What it is
 
 A **doubly linked list** is a chain of nodes where each node points to both
-its **next** and its **previous** neighbor. You can walk the list in either
-direction from any node.
+its **next** and its **previous** neighbor, so the chain can be walked in
+either direction. In this library the nodes are internal: the list uses the
+`previous` links itself, but there is no public backward iteration yet (see
+"Iteration" below).
 
-`DoublyLinkedList` has the same method surface as `SingleLinkedList`, and
-the shared contracts keep the two in step. Like its singly linked
-counterpart, it is **persistent**: every operation that changes the list
-returns a new list and leaves the original unchanged.
+`DoublyLinkedList` implements the same `ILinkedList` contract as
+`SingleLinkedList`. Like its singly linked counterpart, it is **mutable**:
+every operation that changes the list does it in place and returns the same
+list, so calls can be chained. `map()` and `filter()` return a new list.
 
 ```php
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList;
 
 $list = DoublyLinkedList::of(['a', 'b', 'c']);
-$next = $list->insert('x', 1);
+$list->insert('x', 1);
 
-$list->toArrayValues(); // ['a', 'b', 'c']
-$next->toArrayValues(); // ['a', 'x', 'b', 'c']
+$list->toArray(); // ['a', 'x', 'b', 'c']
+$list->get(2);    // 'b'
 
-$tail = $next->getTail();
-$tail->getPrevious()->getValue(); // 'b'
+foreach ($list as $i => $value) {
+    echo "$i: $value\n"; // 0: a, 1: x, 2: b, 3: c
+}
 ```
 
 ## How it works
@@ -34,41 +38,49 @@ $tail->getPrevious()->getValue(); // 'b'
   pointer. It prints as `Node(value=..., previous=..., next=...)`, so you can
   see both neighbors at once while debugging.
 - Every insertion and removal updates the links on **both sides** of the
-  change, so `next` and `previous` always agree.
-- Operations that change the list work on a fresh copy of the chain, so
-  earlier versions of the list keep all their `next` and `previous` links.
+  change, so `next` and `previous` always agree. Removed nodes are detached
+  (`next` and `previous` set to `null`).
+- `reverse()` swaps `next` and `previous` on every node in one pass.
+- The list keeps only a `head`, so reaching the end walks the chain.
 
 ## Creating a list
 
 ```php
 DoublyLinkedList::empty();
-DoublyLinkedList::of([1, 2, 3]);
-DoublyLinkedList::fromIterable([1, 2, 3]); // array-like iterable with sequential keys
-DoublyLinkedList::fromNodes([$n1, $n2]);
+DoublyLinkedList::of([1, 2, 3]);           // a list only: [5 => 'a'] throws
+DoublyLinkedList::fromIterable($generator); // any iterable (arrays must be lists)
+DoublyLinkedList::fromNodes([$n1, $n2]);   // copies the values; your nodes stay untouched
 DoublyLinkedList::ofObjects([$n1, $n2]);
 ```
+
+`of()` throws `InvalidArgumentException`
+(`ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST`) unless its keys are exactly
+`0, 1, 2, …`; `fromIterable()` does the same for arrays. Generators and
+other iterators are read in order with their keys ignored, and the
+`previous` links are set as each value is added.
 
 ## API
 
 The API matches [`SingleLinkedList`](01-single-linked-list.md):
 
-- **Insertion:** `prepend`, `append`, `insert`, `insertBeforeNode`,
-  `insertAfterNode`
+- **Insertion:** `prepend`, `append`, `insert`, `insertBefore`,
+  `insertAfter` (formerly `insertBeforeNode` / `insertAfterNode`)
 - **Removal:** `removeHead`, `removeTail`, `removeAt`, `removeByValue`,
   `clear`, `clearAndKeepHead`
-- **Access:** `getTail`, `get` (returns the value at an index, not the node), `contains`, `indexOf`, `getLength`
-- **Transformation:** `reverse`, `map`, `filter`, `reduce`, `toArray`,
-  `toArrayValues`
-- **Iteration:** `foreach` over nodes (`IteratorAggregate`)
+- **Access:** `get` and `getTail` (values, not nodes), `contains` (`true`,
+  or throws), `indexOf`, `getLength`
+- **Transformation:** `reverse`, `map`, `filter`, `reduce`, `toArray`
+  (values; `toArrayValues` was removed)
+- **Iteration:** `foreach` over values, head to tail, keyed `0, 1, 2, …`
+  (`IteratorAggregate`; it used to yield nodes)
 
-Each node also has `getPrevious()` / `setPrevious()`, which let you walk
-backward:
+No public method returns a node, so the `previous` links can't be reached
+from outside, and there is **no backward iteration yet**. Until one is
+added, reverse the values yourself:
 
 ```php
-$node = $list->getTail();
-while ($node !== null) {
-    echo $node->getValue();
-    $node = $node->getPrevious();
+foreach (array_reverse($list->toArray()) as $value) {
+    echo $value;
 }
 ```
 
@@ -79,24 +91,25 @@ as the singly linked list.
 
 | Operation | Time |
 |---|---|
-| `prepend` / `append` / `insert` | O(n) |
-| `removeHead` / `removeTail` / `removeAt` / `removeByValue` | O(n) |
+| `prepend` / `removeHead` | O(1) |
+| `append` / `insert` / `insertBefore` / `insertAfter` | O(n) |
+| `removeTail` / `removeAt` / `removeByValue` | O(n) |
 | `get` / `indexOf` / `contains` / `getTail` | O(n) |
 | `reverse` | O(n) |
-| `map` / `filter` / `reduce` | O(n) |
-| Moving to a neighbor from a node you hold (`getNext` / `getPrevious`) | O(1) |
+| `map` / `filter` / `reduce` / `toArray` | O(n) |
 
 Space: O(n). Each node stores one more pointer than a singly linked node.
+Today that extra pointer buys little from the outside: `removeTail()` and
+`getTail()` still walk from the head because the list keeps no `tail`.
 
 ## When to use it
 
-- You need to **move in both directions**: browser-style back/forward
-  history, text-editor cursors, or media playlists with "previous" and
-  "next".
-- You hold a node and want its **predecessor** without walking from the
-  head.
-- You want the persistence guarantees of the linked lists (safe sharing,
-  snapshots, functional transformations) together with backward navigation.
+- You need a sequence that will **move in both directions** (browser-style
+  back/forward history, text-editor cursors, playlists with "previous" and
+  "next") — once backward iteration and a `tail` are added. Today the public
+  API is the same as `SingleLinkedList`'s.
+- You want the same chainable editing and functional methods as the singly
+  linked list.
 
 ## When to choose something else
 

@@ -45,8 +45,9 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $current = $this->head;
 
         while ($current !== null) {
-            yield $current; // or yield $current->getValue();
-            $current = $current->getNext();
+            $next = $current->getNext();
+            yield $current->getValue(); // or yield $current->getValue();
+            $current = $next;
         }
     }
     public static function empty(): self
@@ -63,17 +64,30 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         foreach ($nodes as $node) {
             if (!$node instanceof SingleLinkedListNode) {
                 throw new InvalidArgumentException(
-                    'All elements must be instances of SingleLinkedListNode'
+                    sprintf(ErrorMessages::LINKEDLIST_INVALID_NODE, SingleLinkedListNode::class)
                 );
             }
         }
-        for ($i = 0; $i < count($nodes) - 1; $i++) {
-            $nodes[$i]->setNext($nodes[$i + 1]);
+
+        $clonedNodes = [];
+        foreach ($nodes as $node) {
+            $clonedNodes[] = new SingleLinkedListNode(
+                $node->getValue()
+            );
         }
-        return new self($nodes[0], count($nodes));
+        for ($i = 0; $i < count($nodes) - 1; $i++) {
+            $clonedNodes[$i]->setNext($clonedNodes[$i + 1]);
+        }
+        $head = $clonedNodes[0];
+
+        return new self($head, count($clonedNodes));
     }
     public static function of(array $values): self
     {
+        if (!array_is_list($values)) {
+            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+        }
+
         if (empty($values)) {
             return self::empty();
         }
@@ -93,6 +107,10 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     }
     public static function fromIterable(iterable $values): self
     {
+        if (is_array($values) && !array_is_list($values)) {
+            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+        }
+
         $head = null;
         $current = null;
         $length = 0;
@@ -119,7 +137,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
      *
      * @throws InvalidArgumentException if $target is not found
      */
-    public function insertBeforeNode(mixed $target, mixed $value): self
+    public function insertBefore(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
         return $this->insert($value, $index);
@@ -129,7 +147,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
      *
      * @throws InvalidArgumentException if $target is not found
      */
-    public function insertAfterNode(mixed $target, mixed $value): self
+    public function insertAfter(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
         return $this->insert($value, $index + 1);
@@ -342,11 +360,12 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
      */
     public function get(int $index): mixed
     {
-        if ($index < 0 || $index >= $this->length) {
-            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
-        }
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+        }
+
+        if ($index < 0 || $index >= $this->length) {
+            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
         }
 
 
@@ -357,7 +376,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return $current->getValue();
     }
-    public function getTail(): SingleLinkedListNode
+    public function getTail(): mixed
     {
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
@@ -366,21 +385,21 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         while ($current->getNext() !== null) {
             $current = $current->getNext();
         }
-        return $current;
+        return $current->getValue();
     }
-    public function contains(mixed $value): SingleLinkedListNode
+    public function contains(mixed $value): bool
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return false;
         }
         $current = $this->head;
         while ($current !== null) {
-            if ($current->getValue() == $value) {
-                return $current;
+            if ($current->getValue() === $value) {
+                return true;
             }
             $current = $current->getNext();
         }
-        throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        return false;
     }
     public function indexOf(mixed $value): int
     {
@@ -391,7 +410,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $current = $this->head;
         $currentIndex = 0;
         while ($current !== null) {
-            if ($current->getValue() == $value) {
+            if ($current->getValue() === $value) {
                 return $currentIndex;
             }
             $current = $current->getNext();
@@ -434,25 +453,12 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         $nodesArray = [];
         while ($current !== null) {
-            $nodesArray[] = $current;
-            $current = $current->getNext();
-        }
-        return $nodesArray;
-    }
-    public function toArrayValues(): array
-    {
-        if (is_null($this->head)) {
-            return [];
-        }
-        $current = $this->head;
-
-        $nodesArray = [];
-        while ($current !== null) {
             $nodesArray[] = $current->getValue();
             $current = $current->getNext();
         }
         return $nodesArray;
     }
+
     // Functional methodes
     public function map(callable $fn): self
     {

@@ -6,7 +6,7 @@ namespace Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly;
 use InvalidArgumentException;
 use IteratorAggregate;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
-use Zack\PhpDsAlgo\Contracts\IDoublyLinkedList;
+use Zack\PhpDsAlgo\Contracts\ILinkedList;
 
 /**
  * A mutable doubly linked list: every node links to the next and the
@@ -17,7 +17,7 @@ use Zack\PhpDsAlgo\Contracts\IDoublyLinkedList;
  * return $this, so calls can be chained. map() and filter() return a new list
  * and leave this one unchanged.
  */
-class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
+class DoublyLinkedList implements IteratorAggregate, ILinkedList
 {
     private ?DoublyLinkedListNode $head = null;
     private int $length = 0;
@@ -36,8 +36,9 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         $current = $this->head;
 
         while ($current !== null) {
-            yield $current; // or yield $current->getValue();
-            $current = $current->getNext();
+            $next = $current->getNext();
+            yield $current->getValue(); // or yield $current->getValue();
+            $current = $next;
         }
     }
     public static function empty(): self
@@ -69,15 +70,23 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         foreach ($nodes as $node) {
             if (!$node instanceof DoublyLinkedListNode) {
                 throw new InvalidArgumentException(
-                    'All elements must be instances of SingleLinkedListNode'
+                    sprintf(ErrorMessages::LINKEDLIST_INVALID_NODE, DoublyLinkedListNode::class)
                 );
             }
         }
-        for ($i = 0; $i < count($nodes) - 1; $i++) {
-            $nodes[$i]->setNext($nodes[$i + 1]);
-            $nodes[$i + 1]->setPrevious($nodes[$i]);
+        $clonedNodes = [];
+        foreach ($nodes as $node) {
+            $clonedNodes[] = new DoublyLinkedListNode(
+                $node->getValue()
+            );
         }
-        return new self($nodes[0], count($nodes));
+        for ($i = 0; $i < count($nodes) - 1; $i++) {
+            $clonedNodes[$i]->setNext($clonedNodes[$i + 1]);
+            $clonedNodes[$i + 1]->setPrevious($clonedNodes[$i]);
+        }
+        $head = $clonedNodes[0];
+
+        return new self($head, count($clonedNodes));
     }
 
     /**
@@ -88,6 +97,9 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
      */
     public static function of(array $values): self
     {
+        if (!array_is_list($values)) {
+            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+        }
         if (empty($values)) {
             return self::empty();
         }
@@ -115,12 +127,16 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
      */
     public static function fromIterable(iterable $values): self
     {
+        if (is_array($values) && !array_is_list($values)) {
+            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+        }
+
         $head = null;
         $current = null;
         $length = 0;
 
-        for ($i = 0, $count = count($values); $i < $count; $i++) {
-            $value = $values[$i];
+        foreach ($values as $value) {
+
             $node = new DoublyLinkedListNode($value);
 
             if ($head === null) {
@@ -211,7 +227,7 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
      *
      * @throws InvalidArgumentException if $target is not found
      */
-    public function insertBeforeNode(mixed $target, mixed $value): self
+    public function insertBefore(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
         return $this->insert($value, $index);
@@ -221,7 +237,7 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
      *
      * @throws InvalidArgumentException if $target is not found
      */
-    public function insertAfterNode(mixed $target, mixed $value): self
+    public function insertAfter(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
         return $this->insert($value, $index + 1);
@@ -373,12 +389,13 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
      */
     public function get(int $index): mixed
     {
-        if ($index < 0 || $index >= $this->length) {
-            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
-        }
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        if ($index < 0 || $index >= $this->length) {
+            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
+        }
+
 
 
         $current = $this->head;
@@ -388,7 +405,7 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
 
         return $current->getValue();
     }
-    public function getTail(): DoublyLinkedListNode
+    public function getTail(): mixed
     {
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
@@ -397,21 +414,21 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         while ($current->getNext() !== null) {
             $current = $current->getNext();
         }
-        return $current;
+        return $current->getValue();
     }
-    public function contains(mixed $value): DoublyLinkedListNode
+    public function contains(mixed $value): bool
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return false;
         }
         $current = $this->head;
         while ($current !== null) {
-            if ($current->getValue() == $value) {
-                return $current;
+            if ($current->getValue() === $value) {
+                return true;
             }
             $current = $current->getNext();
         }
-        throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        return false;
     }
     public function indexOf(mixed $value): int
     {
@@ -422,7 +439,7 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         $current = $this->head;
         $currentIndex = 0;
         while ($current !== null) {
-            if ($current->getValue() == $value) {
+            if ($current->getValue() === $value) {
                 return $currentIndex;
             }
             $current = $current->getNext();
@@ -460,20 +477,6 @@ class DoublyLinkedList implements IteratorAggregate, IDoublyLinkedList
         return $this;
     }
     public function toArray(): array
-    {
-        if (is_null($this->head)) {
-            return [];
-        }
-        $current = $this->head;
-
-        $nodesArray = [];
-        while ($current !== null) {
-            $nodesArray[] = $current;
-            $current = $current->getNext();
-        }
-        return $nodesArray;
-    }
-    public function toArrayValues(): array
     {
         if (is_null($this->head)) {
             return [];

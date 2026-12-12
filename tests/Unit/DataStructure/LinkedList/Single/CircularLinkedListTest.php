@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\DataStructure\LinkedList\Single;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList;
@@ -38,7 +39,7 @@ class CircularLinkedListTest extends TestCase
 
         $this->assertSame(
             $this->headNode($list),
-            $list->getTail()->getNext(),
+            $this->nodeAt($list, $length - 1)->getNext(),
             "The tail's next node should wrap back to the head."
         );
     }
@@ -51,7 +52,7 @@ class CircularLinkedListTest extends TestCase
 
         $this->assertSame(0, $list->getLength());
         $this->assertSame([], $list->toArray());
-        $this->assertSame([], $list->toArrayValues());
+        $this->assertSame([], $list->toArray());
     }
 
     public function testOfCreatesCircularListFromValues(): void
@@ -59,7 +60,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::of([1, 2, 3]);
 
         $this->assertSame(3, $list->getLength());
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame([1, 2, 3], $list->toArray());
         $this->assertIsCircular($list);
     }
 
@@ -69,6 +70,66 @@ class CircularLinkedListTest extends TestCase
 
         $this->assertSame(0, $list->getLength());
         $this->assertSame([], $list->toArray());
+    }
+
+    /**
+     * Arrays whose keys are not exactly 0, 1, 2, … in that order
+     * (array_is_list() is false).
+     *
+     * @return array<string, array{array<mixed>}>
+     */
+    public static function nonListArrayProvider(): array
+    {
+        return [
+            'single key not starting at 0' => [[5 => 'a']],
+            'keys starting at 1'           => [[1 => 'a', 2 => 'b']],
+            'gap in the keys'              => [[0 => 'a', 2 => 'b']],
+            'keys out of order'            => [[1 => 'b', 0 => 'a']],
+            'string keys'                  => [['first' => 'a', 'second' => 'b']],
+            'mixed int and string keys'    => [[0 => 'a', 'k' => 'b']],
+            'negative key'                 => [[-1 => 'a']],
+        ];
+    }
+
+    /** @param array<mixed> $values */
+    #[DataProvider('nonListArrayProvider')]
+    public function testOfRejectsArrayThatIsNotAList(array $values): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+
+        CircularLinkedList::of($values);
+    }
+
+    public function testOfAcceptsExplicitSequentialKeys(): void
+    {
+        $list = CircularLinkedList::of([0 => 'a', 1 => 'b', 2 => 'c']);
+
+        $this->assertSame(['a', 'b', 'c'], $list->toArray());
+        $this->assertSame(3, $list->getLength());
+    }
+
+    public function testOfAcceptsNumericStringKeysThatPhpTurnsIntoAList(): void
+    {
+        // PHP casts '0' and '1' to the int keys 0 and 1, so this is a list.
+        $list = CircularLinkedList::of(['0' => 'a', '1' => 'b']);
+
+        $this->assertSame(['a', 'b'], $list->toArray());
+    }
+
+    public function testOfAcceptsListAfterArrayValues(): void
+    {
+        $list = CircularLinkedList::of(array_values([5 => 'a', 9 => 'b']));
+
+        $this->assertSame(['a', 'b'], $list->toArray());
+    }
+
+    public function testOfKeepsNullValuesInAList(): void
+    {
+        $list = CircularLinkedList::of([null, 1, null]);
+
+        $this->assertSame([null, 1, null], $list->toArray());
+        $this->assertSame(3, $list->getLength());
     }
 
     public function testOfWithSingleValueLinksNodeToItself(): void
@@ -91,7 +152,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::fromNodes($nodes);
 
         $this->assertSame(3, $list->getLength());
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame([1, 2, 3], $list->toArray());
         $this->assertIsCircular($list);
     }
 
@@ -106,6 +167,7 @@ class CircularLinkedListTest extends TestCase
     public function testFromNodesRejectsNonNodeElements(): void
     {
         $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf(ErrorMessages::LINKEDLIST_INVALID_NODE, SingleLinkedListNode::class));
 
         CircularLinkedList::fromNodes([new SingleLinkedListNode(1), 'not-a-node']);
     }
@@ -116,7 +178,7 @@ class CircularLinkedListTest extends TestCase
 
         $list = CircularLinkedList::ofObjects($nodes);
 
-        $this->assertSame([1, 2], $list->toArrayValues());
+        $this->assertSame([1, 2], $list->toArray());
         $this->assertIsCircular($list);
     }
 
@@ -131,7 +193,7 @@ class CircularLinkedListTest extends TestCase
         $list = CircularLinkedList::fromIterable($generator);
 
         $this->assertSame(3, $list->getLength());
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame([1, 2, 3], $list->toArray());
         $this->assertIsCircular($list);
     }
 
@@ -143,21 +205,157 @@ class CircularLinkedListTest extends TestCase
         $this->assertSame([], $list->toArray());
     }
 
+    /** @param array<mixed> $values */
+    #[DataProvider('nonListArrayProvider')]
+    public function testFromIterableRejectsArrayThatIsNotAList(array $values): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+
+        CircularLinkedList::fromIterable($values);
+    }
+
+    public function testFromIterableAcceptsArrayWithExplicitSequentialKeys(): void
+    {
+        $list = CircularLinkedList::fromIterable([0 => 'a', 1 => 'b', 2 => 'c']);
+
+        $this->assertSame(['a', 'b', 'c'], $list->toArray());
+        $this->assertSame(3, $list->getLength());
+    }
+
+    public function testFromIterableKeepsNullValuesInAList(): void
+    {
+        $list = CircularLinkedList::fromIterable([null, 1, null]);
+
+        $this->assertSame([null, 1, null], $list->toArray());
+        $this->assertSame(3, $list->getLength());
+    }
+
+    public function testFromIterableAcceptsListIterator(): void
+    {
+        $list = CircularLinkedList::fromIterable(new \ArrayIterator([1, 2, 3]));
+
+        $this->assertSame([1, 2, 3], $list->toArray());
+        $this->assertSame(3, $list->getLength());
+    }
+
+    public function testFromIterableIgnoresKeysOfNonArrayIterables(): void
+    {
+        // The list check only applies to arrays; other iterables are read in
+        // order and their keys ignored.
+        $generator = (function () {
+            yield 'first' => 'a';
+            yield 7 => 'b';
+            yield 'first' => 'c';
+        })();
+
+        $list = CircularLinkedList::fromIterable($generator);
+
+        $this->assertSame(['a', 'b', 'c'], $list->toArray());
+        $this->assertSame(3, $list->getLength());
+    }
+
+    public function testFromIterableAcceptsIteratorWithNonListKeys(): void
+    {
+        $list = CircularLinkedList::fromIterable(new \ArrayIterator([5 => 'a', 9 => 'b']));
+
+        $this->assertSame(['a', 'b'], $list->toArray());
+    }
+
+    public function testFromIterableWithEmptyGeneratorReturnsEmptyList(): void
+    {
+        $generator = (function () {
+            yield from [];
+        })();
+
+        $this->assertSame([], CircularLinkedList::fromIterable($generator)->toArray());
+    }
+
+    public function testFromIterableCopiesAnotherList(): void
+    {
+        // A list is iterable (foreach yields its values), so fromIterable()
+        // builds an independent copy.
+        $source = CircularLinkedList::of([1, 2, 3]);
+
+        $copy = CircularLinkedList::fromIterable($source);
+        $copy->append(4);
+        $source->removeHead();
+
+        $this->assertListStructure($copy, [1, 2, 3, 4], 'copy');
+        $this->assertListStructure($source, [2, 3], 'source');
+    }
+
     // --- Iteration ---
 
-    public function testIteratesOverExactlyLengthNodesInOrder(): void
+    public function testForeachYieldsValuesInOrderWithIndexKeys(): void
+    {
+        $list = CircularLinkedList::of(['a', 'b', 'c']);
+
+        $seen = [];
+        foreach ($list as $index => $value) {
+            $seen[$index] = $value;
+        }
+
+        $this->assertSame([0 => 'a', 1 => 'b', 2 => 'c'], $seen);
+    }
+
+    public function testForeachYieldsValuesNotNodes(): void
+    {
+        $object = new \stdClass();
+        $list = CircularLinkedList::of([1, null, $object]);
+
+        // Exactly the stored values (same object instance), not node objects.
+        $this->assertSame([1, null, $object], iterator_to_array($list));
+    }
+
+    public function testForeachMatchesToArray(): void
+    {
+        $list = CircularLinkedList::of([3, 1, 2]);
+
+        $this->assertSame($list->toArray(), iterator_to_array($list));
+    }
+
+    public function testForeachOnEmptyListYieldsNothing(): void
+    {
+        $this->assertSame([], iterator_to_array(CircularLinkedList::empty()));
+    }
+
+    public function testForeachCanRunTwice(): void
+    {
+        $list = CircularLinkedList::of([1, 2]);
+
+        $this->assertSame([1, 2], iterator_to_array($list));
+        $this->assertSame([1, 2], iterator_to_array($list));
+    }
+
+    public function testForeachReflectsInPlaceChanges(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $values = [];
-        foreach ($list as $node) {
-            $values[] = $node->getValue();
+        $list->prepend(0)->removeTail()->reverse();
+
+        $this->assertSame([2, 1, 0], iterator_to_array($list));
+    }
+
+    public function testChangingTheLoopVariableDoesNotChangeTheList(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+
+        foreach ($list as $value) {
+            $value = 99;
         }
 
-        // The iterator is bounded by getLength(), not a null-next sentinel
-        // (there is none on a circular list), so it must stop after 3 items
-        // instead of looping forever.
-        $this->assertSame([1, 2, 3], $values);
+        $this->assertSame([1, 2, 3], $list->toArray());
+    }
+
+    public function testForeachYieldsExactlyLengthValuesAndStops(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+
+        // There is no null at the end of a circular chain, so the iterator is
+        // bounded by getLength(); it must stop after 3 items, not loop forever.
+        $this->assertCount(3, iterator_to_array($list));
+        $this->assertSame($list->getLength(), count(iterator_to_array($list)));
     }
 
     public function testIteratesZeroTimesOverEmptyList(): void
@@ -180,7 +378,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->prepend(1);
 
-        $this->assertSame([1, 2, 3], $result->toArrayValues());
+        $this->assertSame([1, 2, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -190,7 +388,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->prepend(1);
 
-        $this->assertSame([1], $result->toArrayValues());
+        $this->assertSame([1], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -201,7 +399,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->prepend(1);
 
         $this->assertSame($list, $result);
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame([1, 2, 3], $list->toArray());
         $this->assertSame(3, $list->getLength());
     }
 
@@ -211,8 +409,8 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->append(3);
 
-        $this->assertSame([1, 2, 3], $result->toArrayValues());
-        $this->assertSame(3, $result->getTail()->getValue());
+        $this->assertSame([1, 2, 3], $result->toArray());
+        $this->assertSame(3, $result->getTail());
         $this->assertIsCircular($result);
     }
 
@@ -222,7 +420,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->append(1);
 
-        $this->assertSame([1], $result->toArrayValues());
+        $this->assertSame([1], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -233,7 +431,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->append(3);
 
         $this->assertSame($list, $result);
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame([1, 2, 3], $list->toArray());
         $this->assertSame(3, $list->getLength());
     }
 
@@ -245,7 +443,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->insert(1, 0);
 
-        $this->assertSame([1, 2, 3], $result->toArrayValues());
+        $this->assertSame([1, 2, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -255,8 +453,8 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->insert(3, 2);
 
-        $this->assertSame([1, 2, 3], $result->toArrayValues());
-        $this->assertSame(3, $result->getTail()->getValue());
+        $this->assertSame([1, 2, 3], $result->toArray());
+        $this->assertSame(3, $result->getTail());
         $this->assertIsCircular($result);
     }
 
@@ -266,7 +464,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->insert(3, 2);
 
-        $this->assertSame([1, 2, 3, 4], $result->toArrayValues());
+        $this->assertSame([1, 2, 3, 4], $result->toArray());
     }
 
     public function testInsertInMiddleStaysCircular(): void
@@ -285,7 +483,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->insert(99, 1);
 
         $this->assertSame($list, $result);
-        $this->assertSame([1, 99, 2, 3], $list->toArrayValues());
+        $this->assertSame([1, 99, 2, 3], $list->toArray());
         $this->assertSame(4, $list->getLength());
     }
 
@@ -309,65 +507,65 @@ class CircularLinkedListTest extends TestCase
         $list->insert(99, 4);
     }
 
-    // --- Insertion: insertBeforeNode / insertAfterNode ---
+    // --- Insertion: insertBefore / insertAfter ---
 
-    public function testInsertBeforeNodeInsertsValueImmediatelyBeforeTarget(): void
+    public function testInsertBeforeInsertsValueImmediatelyBeforeTarget(): void
     {
         $list = CircularLinkedList::of([1, 3]);
 
-        $result = $list->insertBeforeNode(3, 2);
+        $result = $list->insertBefore(3, 2);
 
-        $this->assertSame([1, 2, 3], $result->toArrayValues());
+        $this->assertSame([1, 2, 3], $result->toArray());
     }
 
-    public function testInsertBeforeNodeAtHeadPrependsValueAndStaysCircular(): void
+    public function testInsertBeforeAtHeadPrependsValueAndStaysCircular(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $result = $list->insertBeforeNode(1, 0);
+        $result = $list->insertBefore(1, 0);
 
-        $this->assertSame([0, 1, 2, 3], $result->toArrayValues());
+        $this->assertSame([0, 1, 2, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
-    public function testInsertBeforeNodeThrowsWhenTargetNotFound(): void
+    public function testInsertBeforeThrowsWhenTargetNotFound(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
 
-        $list->insertBeforeNode(99, 0);
+        $list->insertBefore(99, 0);
     }
 
-    public function testInsertAfterNodeInsertsValueImmediatelyAfterTarget(): void
+    public function testInsertAfterInsertsValueImmediatelyAfterTarget(): void
     {
         $list = CircularLinkedList::of([1, 3]);
 
-        $result = $list->insertAfterNode(1, 2);
+        $result = $list->insertAfter(1, 2);
 
-        $this->assertSame([1, 2, 3], $result->toArrayValues());
+        $this->assertSame([1, 2, 3], $result->toArray());
     }
 
-    public function testInsertAfterNodeAtTailAppendsValueAndStaysCircular(): void
+    public function testInsertAfterAtTailAppendsValueAndStaysCircular(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $result = $list->insertAfterNode(3, 4);
+        $result = $list->insertAfter(3, 4);
 
-        $this->assertSame([1, 2, 3, 4], $result->toArrayValues());
-        $this->assertSame(4, $result->getTail()->getValue());
+        $this->assertSame([1, 2, 3, 4], $result->toArray());
+        $this->assertSame(4, $result->getTail());
         $this->assertIsCircular($result);
     }
 
-    public function testInsertAfterNodeThrowsWhenTargetNotFound(): void
+    public function testInsertAfterThrowsWhenTargetNotFound(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
 
-        $list->insertAfterNode(99, 0);
+        $list->insertAfter(99, 0);
     }
 
     // --- Removal: removeByValue ---
@@ -378,7 +576,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeByValue(1);
 
-        $this->assertSame([2, 3], $result->toArrayValues());
+        $this->assertSame([2, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -388,7 +586,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeByValue(3);
 
-        $this->assertSame([1, 2], $result->toArrayValues());
+        $this->assertSame([1, 2], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -398,7 +596,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeByValue(2);
 
-        $this->assertSame([1, 3], $result->toArrayValues());
+        $this->assertSame([1, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -419,7 +617,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->removeByValue(2);
 
         $this->assertSame($list, $result);
-        $this->assertSame([1, 3], $list->toArrayValues());
+        $this->assertSame([1, 3], $list->toArray());
         $this->assertSame(2, $list->getLength());
     }
 
@@ -461,7 +659,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeAt(0);
 
-        $this->assertSame([2, 3], $result->toArrayValues());
+        $this->assertSame([2, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -471,7 +669,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeAt(1);
 
-        $this->assertSame([1, 3], $result->toArrayValues());
+        $this->assertSame([1, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -481,8 +679,8 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeAt(2);
 
-        $this->assertSame([1, 2], $result->toArrayValues());
-        $this->assertSame(2, $result->getTail()->getValue());
+        $this->assertSame([1, 2], $result->toArray());
+        $this->assertSame(2, $result->getTail());
         $this->assertIsCircular($result);
     }
 
@@ -493,7 +691,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->removeAt(1);
 
         $this->assertSame($list, $result);
-        $this->assertSame([1, 3], $list->toArrayValues());
+        $this->assertSame([1, 3], $list->toArray());
         $this->assertSame(2, $list->getLength());
     }
 
@@ -525,7 +723,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeHead();
 
-        $this->assertSame([2, 3], $result->toArrayValues());
+        $this->assertSame([2, 3], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -554,8 +752,8 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->removeTail();
 
-        $this->assertSame([1, 2], $result->toArrayValues());
-        $this->assertSame(2, $result->getTail()->getValue());
+        $this->assertSame([1, 2], $result->toArray());
+        $this->assertSame(2, $result->getTail());
         $this->assertIsCircular($result);
     }
 
@@ -606,7 +804,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->clearAndKeepHead();
 
-        $this->assertSame([1], $result->toArrayValues());
+        $this->assertSame([1], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -684,11 +882,37 @@ class CircularLinkedListTest extends TestCase
         $list->get(3);
     }
 
-    public function testGetTailReturnsLastNode(): void
+    public function testGetTailReturnsLastValue(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $this->assertSame(3, $list->getTail()->getValue());
+        $this->assertSame(3, $list->getTail());
+    }
+
+    public function testGetTailReturnsValueNotNode(): void
+    {
+        $list = CircularLinkedList::of(['a', 'b']);
+
+        $this->assertNotInstanceOf(SingleLinkedListNode::class, $list->getTail());
+        $this->assertSame('b', $list->getTail());
+    }
+
+    public function testGetTailOnSingleElementListReturnsThatValue(): void
+    {
+        $this->assertSame(7, CircularLinkedList::of([7])->getTail());
+    }
+
+    public function testGetTailReturnsStoredNullValue(): void
+    {
+        $this->assertNull(CircularLinkedList::of([1, null])->getTail());
+    }
+
+    public function testGetTailFollowsAppendAndRemoveTail(): void
+    {
+        $list = CircularLinkedList::of([1, 2]);
+
+        $this->assertSame(3, $list->append(3)->getTail());
+        $this->assertSame(2, $list->removeTail()->getTail());
     }
 
     public function testGetTailThrowsWhenListEmpty(): void
@@ -701,11 +925,13 @@ class CircularLinkedListTest extends TestCase
         $list->getTail();
     }
 
-    public function testContainsReturnsNodeHoldingValue(): void
+    public function testContainsReturnsTrueWhenValueFound(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $this->assertSame(2, $list->contains(2)->getValue());
+        $this->assertTrue($list->contains(1));
+        $this->assertTrue($list->contains(2));
+        $this->assertTrue($list->contains(3));
     }
 
     public function testContainsThrowsWhenListEmpty(): void
@@ -763,7 +989,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->reverse();
 
-        $this->assertSame([3, 2, 1], $result->toArrayValues());
+        $this->assertSame([3, 2, 1], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -773,7 +999,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->reverse();
 
-        $this->assertSame([1], $result->toArrayValues());
+        $this->assertSame([1], $result->toArray());
     }
 
     public function testReverseChangesListInPlace(): void
@@ -783,7 +1009,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->reverse();
 
         $this->assertSame($list, $result);
-        $this->assertSame([3, 2, 1], $list->toArrayValues());
+        $this->assertSame([3, 2, 1], $list->toArray());
         $this->assertSame(3, $list->getLength());
     }
 
@@ -797,32 +1023,34 @@ class CircularLinkedListTest extends TestCase
         $list->reverse();
     }
 
-    public function testToArrayReturnsNodesInOrder(): void
+    public function testToArrayReturnsValuesInOrder(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $nodes = $list->toArray();
+        $this->assertSame([1, 2, 3], $list->toArray());
+    }
 
-        $this->assertCount(3, $nodes);
-        $this->assertContainsOnlyInstancesOf(SingleLinkedListNode::class, $nodes);
-        $this->assertSame([1, 2, 3], array_map(fn($node) => $node->getValue(), $nodes));
+    public function testToArrayReturnsValuesNotNodes(): void
+    {
+        $object = new \stdClass();
+        $list = CircularLinkedList::of(['a', null, $object]);
+
+        $this->assertSame(['a', null, $object], $list->toArray());
+    }
+
+    public function testChangingTheReturnedArrayDoesNotChangeTheList(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+
+        $values = $list->toArray();
+        $values[0] = 99;
+
+        $this->assertSame([1, 2, 3], $list->toArray());
     }
 
     public function testToArrayOnEmptyListReturnsEmptyArray(): void
     {
         $this->assertSame([], CircularLinkedList::empty()->toArray());
-    }
-
-    public function testToArrayValuesReturnsPlainValues(): void
-    {
-        $list = CircularLinkedList::of([1, 2, 3]);
-
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
-    }
-
-    public function testToArrayValuesOnEmptyListReturnsEmptyArray(): void
-    {
-        $this->assertSame([], CircularLinkedList::empty()->toArrayValues());
     }
 
     // --- Functional: map / filter / reduce ---
@@ -833,7 +1061,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->map(fn($value) => $value * 2);
 
-        $this->assertSame([2, 4, 6], $result->toArrayValues());
+        $this->assertSame([2, 4, 6], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -850,7 +1078,7 @@ class CircularLinkedListTest extends TestCase
 
         $list->map(fn($value) => $value * 2);
 
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
+        $this->assertSame([1, 2, 3], $list->toArray());
     }
 
     public function testFilterKeepsOnlyMatchingValuesAndStaysCircular(): void
@@ -859,7 +1087,7 @@ class CircularLinkedListTest extends TestCase
 
         $result = $list->filter(fn($value) => $value % 2 === 0);
 
-        $this->assertSame([2, 4], $result->toArrayValues());
+        $this->assertSame([2, 4], $result->toArray());
         $this->assertIsCircular($result);
     }
 
@@ -885,7 +1113,7 @@ class CircularLinkedListTest extends TestCase
 
         $list->filter(fn($value) => $value % 2 === 0);
 
-        $this->assertSame([1, 2, 3, 4], $list->toArrayValues());
+        $this->assertSame([1, 2, 3, 4], $list->toArray());
     }
 
     public function testReduceAccumulatesOverAllValues(): void
@@ -922,7 +1150,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->removeHead();
 
         $this->assertSame($list, $result);
-        $this->assertSame([2, 3], $list->toArrayValues());
+        $this->assertSame([2, 3], $list->toArray());
         $this->assertSame(2, $list->getLength());
     }
 
@@ -933,7 +1161,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->clear();
 
         $this->assertSame($list, $result);
-        $this->assertSame([], $list->toArrayValues());
+        $this->assertSame([], $list->toArray());
         $this->assertSame(0, $list->getLength());
         $this->assertSame([], $list->toArray());
     }
@@ -945,7 +1173,7 @@ class CircularLinkedListTest extends TestCase
         $result = $list->clearAndKeepHead();
 
         $this->assertSame($list, $result);
-        $this->assertSame([1], $list->toArrayValues());
+        $this->assertSame([1], $list->toArray());
         $this->assertSame(1, $list->getLength());
     }
 
@@ -956,7 +1184,7 @@ class CircularLinkedListTest extends TestCase
 
         $list->reverse()->reverse();
 
-        $this->assertSame([1, 2, 3, 4], $list->toArrayValues());
+        $this->assertSame([1, 2, 3, 4], $list->toArray());
     }
 
     public function testReverseSingleElementList(): void
@@ -965,7 +1193,7 @@ class CircularLinkedListTest extends TestCase
 
         $list->reverse();
 
-        $this->assertSame([1], $list->toArrayValues());
+        $this->assertSame([1], $list->toArray());
         $this->assertSame(1, $list->getLength());
     }
 
@@ -978,8 +1206,8 @@ class CircularLinkedListTest extends TestCase
             ->prepend(1)
             ->append(4)
             ->insert(3, 2)
-            ->insertAfterNode(4, 5)
-            ->insertBeforeNode(1, 0)
+            ->insertAfter(4, 5)
+            ->insertBefore(1, 0)
             ->removeByValue(5)
             ->removeAt(0)
             ->removeTail()
@@ -987,7 +1215,7 @@ class CircularLinkedListTest extends TestCase
             ->removeHead();
 
         $this->assertSame($list, $result);
-        $this->assertSame([2, 3, 9], $list->toArrayValues());
+        $this->assertSame([2, 3, 9], $list->toArray());
         $this->assertSame(3, $list->getLength());
     }
 
@@ -998,8 +1226,8 @@ class CircularLinkedListTest extends TestCase
         $result = $list->map(fn($value) => $value * 2);
 
         $this->assertNotSame($list, $result);
-        $this->assertSame([1, 2, 3], $list->toArrayValues());
-        $this->assertSame([2, 4, 6], $result->toArrayValues());
+        $this->assertSame([1, 2, 3], $list->toArray());
+        $this->assertSame([2, 4, 6], $result->toArray());
     }
 
     public function testFilterReturnsNewListAndKeepsOriginal(): void
@@ -1009,8 +1237,8 @@ class CircularLinkedListTest extends TestCase
         $result = $list->filter(fn($value) => $value % 2 === 0);
 
         $this->assertNotSame($list, $result);
-        $this->assertSame([1, 2, 3, 4], $list->toArrayValues());
-        $this->assertSame([2, 4], $result->toArrayValues());
+        $this->assertSame([1, 2, 3, 4], $list->toArray());
+        $this->assertSame([2, 4], $result->toArray());
     }
 
     public function testMappedListIsIndependentOfOriginal(): void
@@ -1020,8 +1248,8 @@ class CircularLinkedListTest extends TestCase
 
         $list->append(4)->removeHead();
 
-        $this->assertSame([1, 2, 3], $copy->toArrayValues());
-        $this->assertSame([2, 3, 4], $list->toArrayValues());
+        $this->assertSame([1, 2, 3], $copy->toArray());
+        $this->assertSame([2, 3, 4], $list->toArray());
     }
 
     public function testStructureStaysValidAfterEveryOperation(): void
@@ -1036,8 +1264,8 @@ class CircularLinkedListTest extends TestCase
             [fn($l) => $l->append(3), fn(&$e) => $e[] = 3],
             [fn($l) => $l->insert(2, 2), fn(&$e) => array_splice($e, 2, 0, [2])],
             [fn($l) => $l->insert(4, 4), fn(&$e) => $e[] = 4],
-            [fn($l) => $l->insertBeforeNode(3, 9), fn(&$e) => array_splice($e, 3, 0, [9])],
-            [fn($l) => $l->insertAfterNode(4, 8), fn(&$e) => $e[] = 8],
+            [fn($l) => $l->insertBefore(3, 9), fn(&$e) => array_splice($e, 3, 0, [9])],
+            [fn($l) => $l->insertAfter(4, 8), fn(&$e) => $e[] = 8],
             [fn($l) => $l->reverse(), fn(&$e) => $e = array_reverse($e)],
             [fn($l) => $l->removeAt(3), fn(&$e) => array_splice($e, 3, 1)],
             [fn($l) => $l->removeByValue(8), fn(&$e) => array_shift($e)],
@@ -1089,21 +1317,36 @@ class CircularLinkedListTest extends TestCase
             $this->assertSame($value, $list->get($i), "$message: get($i)");
         }
         $this->assertSame($this->headNode($list), $node, "$message: the tail must point back to the head");
-        $this->assertSame($last, $list->getTail(), "$message: getTail()");
+        $this->assertSame($last->getValue(), $list->getTail(), "$message: getTail()");
+        $this->assertSame($expected, $list->toArray(), "$message: toArray()");
         $this->assertCount(count($expected), iterator_to_array($list), "$message: foreach yields getLength() nodes");
     }
 
     /**
-     * The head node, or null for an empty list. get() returns values, so the
-     * node is taken from the first item foreach yields (stops after one item,
-     * so it is safe even if the chain were broken).
+     * The head node, or null for an empty list. No public method returns a
+     * node (get(), getTail(), toArray() and foreach all give values), so the
+     * tests read the private `head` property with reflection. This keeps the
+     * nodes sealed in the library while the structure checks can still walk
+     * the links.
      */
     private function headNode(CircularLinkedList $list): ?SingleLinkedListNode
     {
-        foreach ($list as $node) {
-            return $node;
+        return (new \ReflectionProperty($list, 'head'))->getValue($list);
+    }
+
+    /**
+     * The node at $index, reached by following getNext() from the head.
+     */
+    private function nodeAt(CircularLinkedList $list, int $index): SingleLinkedListNode
+    {
+        $node = $this->headNode($list);
+        for ($i = 0; $i < $index && $node !== null; $i++) {
+            $node = $node->getNext();
+        }
+        if ($node === null || $index < 0 || $index >= $list->getLength()) {
+            $this->fail("no node at index $index");
         }
 
-        return null;
+        return $node;
     }
 }

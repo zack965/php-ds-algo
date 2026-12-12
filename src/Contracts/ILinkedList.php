@@ -2,8 +2,7 @@
 
 namespace Zack\PhpDsAlgo\Contracts;
 
-use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedListNode;
-// This is for single linked list
+// Shared by SingleLinkedList, CircularLinkedList and DoublyLinkedList.
 interface ILinkedList
 {
     // Meta
@@ -20,8 +19,8 @@ interface ILinkedList
     public function prepend(mixed $value): self;
     public function append(mixed $value): self;
     public function insert(mixed $value, int $index): self;
-    public function insertBeforeNode(mixed $target, mixed $value): self;
-    public function insertAfterNode(mixed $target, mixed $value): self;
+    public function insertBefore(mixed $target, mixed $value): self;
+    public function insertAfter(mixed $target, mixed $value): self;
 
     // Removal
     public function removeByValue(mixed $value): self;
@@ -39,14 +38,29 @@ interface ILinkedList
      * @throws \InvalidArgumentException if $index is out of range
      */
     public function get(int $index): mixed;
-    public function getTail(): SingleLinkedListNode;
-    public function contains(mixed $value): SingleLinkedListNode;
+    /**
+     * Returns the last value, not the node.
+     *
+     * @throws \InvalidArgumentException if the list is empty
+     */
+    public function getTail(): mixed;
+    /**
+     * Returns true when the list holds $value. Never returns false: a missing
+     * value throws.
+     *
+     * @throws \InvalidArgumentException if the list is empty or $value is not found
+     */
+    public function contains(mixed $value): bool;
     public function indexOf(mixed $value): int;
 
     // Transformations
     public function reverse(): self;
+    /**
+     * The values, head to tail (not the nodes).
+     *
+     * @return list<mixed>
+     */
     public function toArray(): array;
-    public function toArrayValues(): array;
 
     // Functional
     public function map(callable $fn): self;

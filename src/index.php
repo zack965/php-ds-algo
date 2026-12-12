@@ -1,7 +1,6 @@
 <?php
 
 use Zack\PhpDsAlgo\Algorithmes\ArraySortAlgorythmes;
-use Zack\PhpDsAlgo\Algorithmes\Strings\RunLengthEncoding;
 
 require_once "vendor/autoload.php";
 

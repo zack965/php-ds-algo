@@ -32,23 +32,26 @@ namespace names. Use them exactly as written when you import classes.
 The library supports two styles, and each structure uses the one that suits
 it best.
 
-### Persistent (immutable) structures
+### Mutable, chainable linked lists
 
-`SingleLinkedList`, `CircularLinkedList` and `DoublyLinkedList` are
-**persistent**. Operations such as `append`, `insert`, `removeAt`, `map` and
-`filter` return a **new** list and leave the original as it was:
+`SingleLinkedList`, `CircularLinkedList` and `DoublyLinkedList` used to be
+persistent (every change returned a copy). They are now **mutable**:
+`append`, `insert`, `removeAt`, `reverse`, … change the list in place and
+return the same list, so calls chain. Only `map()` and `filter()` return a
+new list:
 
 ```php
 $a = SingleLinkedList::of([1, 2, 3]);
-$b = $a->append(4);
+$a->append(4)->removeHead();
+$a->toArray(); // [2, 3, 4]
 
-$a->toArrayValues(); // [1, 2, 3]
-$b->toArrayValues(); // [1, 2, 3, 4]
+$b = $a->map(fn($v) => $v * 10);
+$b->toArray(); // [20, 30, 40]
+$a->toArray(); // [2, 3, 4]
 ```
 
-This makes the lists safe to share between parts of an application, keep as
-snapshots (for example for undo history), and reason about in functional-style
-code.
+If you need an unchanged snapshot, copy first:
+`SingleLinkedList::of($a->toArray())`.
 
 ### Mutable containers
 

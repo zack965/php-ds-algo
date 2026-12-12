@@ -20,8 +20,9 @@ use Zack\PhpDsAlgo\Contracts\ILinkedList;
  * return $this, so calls can be chained; map() and filter() return a new
  * list. The list keeps a `tail` reference, so prepend(), append() and
  * removeHead() are O(1). The one added invariant every operation must
- * preserve is circularity: for a non-empty list, `getTail()->getNext()`
- * must always be the head (`get(0)`) again. Because
+ * preserve is circularity: for a non-empty list, the tail node's `next`
+ * must always be the head node again (so `getTail()` and `get(0)` are the
+ * last and first values of one closed loop). Because
  * there's no `null` terminator to stop at, traversals here are always
  * bounded by the tracked `$length` (see {@see getIterator()}) instead of a
  * `while ($current !== null)` loop.
@@ -79,8 +80,9 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $current = $this->head;
 
         for ($i = 0; $i < $this->length; $i++) {
-            yield $current; // or yield $current->getValue();
-            $current = $current->getNext();
+            $next = $current->getNext();
+            yield $current->getValue(); // or yield $current->getValue();
+            $current = $next;
         }
     }
     /**
@@ -108,7 +110,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         foreach ($nodes as $node) {
             if (!$node instanceof SingleLinkedListNode) {
                 throw new InvalidArgumentException(
-                    'All elements must be instances of SingleLinkedListNode'
+                    sprintf(ErrorMessages::LINKEDLIST_INVALID_NODE, SingleLinkedListNode::class)
                 );
             }
         }
@@ -132,6 +134,9 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      */
     public static function of(array $values): self
     {
+        if (!array_is_list($values)) {
+            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+        }
         if (empty($values)) {
             return self::empty();
         }
@@ -154,6 +159,10 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      */
     public static function fromIterable(iterable $values): self
     {
+        if (is_array($values) && !array_is_list($values)) {
+            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST);
+        }
+
         $head = null;
         $current = null;
         $length = 0;
@@ -182,7 +191,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      *
      * @throws InvalidArgumentException if $target is not found
      */
-    public function insertBeforeNode(mixed $target, mixed $value): self
+    public function insertBefore(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
         return $this->insert($value, $index);
@@ -192,7 +201,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      *
      * @throws InvalidArgumentException if $target is not found
      */
-    public function insertAfterNode(mixed $target, mixed $value): self
+    public function insertAfter(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
         return $this->insert($value, $index + 1);
@@ -435,12 +444,13 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      */
     public function get(int $index): mixed
     {
-        if ($index < 0 || $index >= $this->length) {
-            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
-        }
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
+        if ($index < 0 || $index >= $this->length) {
+            throw new InvalidArgumentException(ErrorMessages::INDEX_OUT_OF_BOUND);
+        }
+
 
 
         $current = $this->head;
@@ -455,14 +465,14 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      *
      * @throws InvalidArgumentException if the list is empty
      */
-    public function getTail(): SingleLinkedListNode
+    public function getTail(): mixed
     {
         if ($this->tail === null) {
             throw new InvalidArgumentException(
                 ErrorMessages::LINKEDLIST_IS_EMPTY
             );
         }
-        return $this->tail;
+        return $this->tail->getValue();
     }
     /**
      * Returns the first node holding $value.
@@ -470,20 +480,20 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      * @throws InvalidArgumentException if the list is empty, or if no node
      *                                   holds $value
      */
-    public function contains(mixed $value): SingleLinkedListNode
+    public function contains(mixed $value): bool
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return false;
         }
         $current = $this->head;
         for ($i = 0; $i < $this->length; $i++) {
             if ($current->getValue() === $value) {
-                return $current;
+                return true;
             }
 
             $current = $current->getNext();
         }
-        throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        return false;
     }
     /**
      * Returns the index (0-based) of the first node holding $value.
@@ -550,30 +560,12 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
 
         $nodesArray = [];
         for ($i = 0; $i < $this->length; $i++) {
-            $nodesArray[] = $current;
-            $current = $current->getNext();
-        }
-        return $nodesArray;
-    }
-    /**
-     * Returns the list's values, head to tail, as a plain array.
-     *
-     * @return list<mixed>
-     */
-    public function toArrayValues(): array
-    {
-        if (is_null($this->head)) {
-            return [];
-        }
-        $current = $this->head;
-
-        $nodesArray = [];
-        for ($i = 0; $i < $this->length; $i++) {
             $nodesArray[] = $current->getValue();
             $current = $current->getNext();
         }
         return $nodesArray;
     }
+
     // Functional methodes
     /**
      * Returns a new list with $fn applied to every value, head to tail.

@@ -17,9 +17,11 @@ with what's already here (`SingleLinkedList`, `DoublyLinkedList`, `ArraySortAlgo
   factories (`empty()`, `of(array $values)`, `fromIterable(iterable $values)`,
   `fromNodes(array $nodes)` where nodes make sense). Every mutating-looking method
   (`append`, `insert`, `removeAt`, ...) clones the internal structure and
-  returns a **new instance** — never mutate `$this` in place. **In practice this only
-  ever ended up applying to the linked lists** (`SingleLinkedList`, `DoublyLinkedList`,
-  `CircularLinkedList`) — every other structure shipped since (`ArrayStack`, `Queue`/
+  returns a **new instance** — never mutate `$this` in place. **No structure uses this
+  any more**: the linked lists (`SingleLinkedList`, `DoublyLinkedList`,
+  `CircularLinkedList`) were the only ones, and they are now mutable too (changing
+  methods return `$this`; they keep the private constructor + static factories).
+  Every other structure shipped since (`ArrayStack`, `Queue`/
   `Deque`, `Graph`, `MinHeap`/`MaxHeap`/`PriorityQueue`, `HashTable`/`HashMap`/`HashSet`,
   `BinaryTree`/`BinarySearchTree`) is an ordinary mutable container (`push`/`pop`,
   `enqueue`/`dequeue`, `insert`/`remove`, ... change `$this` directly, most returning it
@@ -42,8 +44,8 @@ with what's already here (`SingleLinkedList`, `DoublyLinkedList`, `ArraySortAlgo
 
 ## 2. Interface every list-like structure should implement
 
-`ILinkedList` / `IDoublyLinkedList` already define this shape for singly/doubly linked
-lists. Use the same method set (names and signatures) for any new **sequential**
+`ILinkedList` already defines this shape for all three linked lists (singly, circular and
+doubly; `IDoublyLinkedList` was merged into it). Use the same method set (names and signatures) for any new **sequential**
 structure (circular linked list, skip list, etc.) so they stay interchangeable:
 
 ```php
@@ -59,6 +61,8 @@ interface ISequentialStructure
     public function prepend(mixed $value): self;
     public function append(mixed $value): self;
     public function insert(mixed $value, int $index): self;
+    public function insertBefore(mixed $target, mixed $value): self;
+    public function insertAfter(mixed $target, mixed $value): self;
 
     // Removal
     public function removeByValue(mixed $value): self;
@@ -70,14 +74,13 @@ interface ISequentialStructure
 
     // Access
     public function get(int $index): mixed;     // the value, not the node
-    public function getTail(): NodeType;
-    public function contains(mixed $value): NodeType;
+    public function getTail(): mixed;           // the last value
+    public function contains(mixed $value): bool;
     public function indexOf(mixed $value): int;
 
     // Transformations
     public function reverse(): self;
-    public function toArray(): array;
-    public function toArrayValues(): array;
+    public function toArray(): array;           // values
 
     // Functional
     public function map(callable $fn): self;
