@@ -92,15 +92,16 @@ $list->clearAndKeepHead();  // keep only the first value
 ```php
 $list->get($index);      // the value at an index (get(0) is the first value)
 $list->getTail();        // the last value
-$list->contains($value); // true, or throws if the value is missing
+$list->contains($value); // true or false
 $list->indexOf($value);  // position of the first match, or throws
 $list->getLength();
 ```
 
 `get()`, `getTail()` and `toArray()` return **values**. They used to return
-nodes, and there is no `getHead()`. `contains()` returns `bool`, but it never
-returns `false`: a missing value throws `NO_NODE_WITH_THIS_VALUE`, and an
-empty list throws `LINKEDLIST_IS_EMPTY`.
+nodes, and there is no `getHead()`. `contains()` returns `false` for a
+missing value and on an empty list; `get()` on an empty list throws
+`LINKEDLIST_IS_EMPTY`. Lookups compare with strict `===`, so `contains('1')`
+does not find `1`, and an object is only found if it is the same instance.
 
 ### Transformation & functional methods
 ```php
@@ -126,11 +127,34 @@ foreach ($list as $index => $value) {
 The nodes stay inside the list: no public method returns one, so nothing
 outside the list can re-link the chain behind its back.
 
+Iteration is **fail-fast**. Each list keeps a private counter, `modCount`,
+that every successful change (`append`, `insert`, `removeHead`, `reverse`, …)
+raises by one. `foreach` remembers it when it starts and throws
+`ConcurrentModificationException` at its next step if it has changed:
+
+```php
+foreach ($list as $value) {
+    $list->removeHead();   // ConcurrentModificationException at the next step
+}
+```
+
+This turns "the loop silently skipped or repeated values" into a clear error.
+To remove values while walking, collect them first, or use `filter()` to build
+a new list. (Not detected yet: a change while the last value is visited, and
+changes inside `map()`/`filter()`/`reduce()` callbacks.)
+
+### Copying
+`clone $list` copies the chain into new nodes, so the copy and the original
+are independent: changing one never changes the other. (Before, `clone`
+shared the nodes and a change to the copy corrupted the original.)
+
 ### Errors
 Invalid operations throw `InvalidArgumentException` with a message from
-`ErrorMessages`: `LINKEDLIST_IS_EMPTY`, `INDEX_OUT_OF_BOUND` or
-`NO_NODE_WITH_THIS_VALUE`. Your code gets a clear error instead of a silent
-`null`.
+`ErrorMessages`: `LINKEDLIST_IS_EMPTY`, `INDEX_OUT_OF_BOUND`,
+`NO_NODE_WITH_THIS_VALUE`, `LINKEDLIST_VALUES_NOT_A_LIST` or
+`LINKEDLIST_INVALID_NODE`. Your code gets a clear error instead of a silent
+`null`. Changing a list during its own `foreach` throws
+`ConcurrentModificationException` (above).
 
 ## Complexity
 
@@ -168,9 +192,11 @@ Iteration, `toArray()`, `map()`, `filter()` and the other traversals visit
 each element exactly once (they count `length` steps instead of waiting for a
 `null`), so you use them the same way as on a regular list.
 
-One difference: `CircularLinkedList` compares values with strict `===` in
-`contains()`, `indexOf()` and the methods built on them, while
-`SingleLinkedList` uses loose `==`.
+It compares values with strict `===` and its `foreach` is fail-fast, like
+`SingleLinkedList`. Two known gaps: `clear()`/`clearAndKeepHead()` inside its
+`foreach` end the loop silently instead of throwing, and `clone` on a
+non-empty circular list never finishes yet — copy one with
+`CircularLinkedList::fromIterable($list)`.
 
 Circular lists are a natural fit for **round-robin** and **cyclic** problems.
 Examples include rotating turns between players, scheduling tasks in a

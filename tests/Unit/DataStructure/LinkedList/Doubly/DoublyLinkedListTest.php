@@ -6,6 +6,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
+use Zack\PhpDsAlgo\Exception\ConcurrentModificationException;
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList;
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedListNode;
 
@@ -880,12 +881,22 @@ class DoublyLinkedListTest extends TestCase
         $this->assertSame(2, $list->get(2));
     }
 
+    public function testGetThrowsIndexOutOfBoundOnNonEmptyList(): void
+    {
+        $list = DoublyLinkedList::of([1, 2]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::INDEX_OUT_OF_BOUND);
+
+        $list->get(2);
+    }
+
     public function testGetThrowsWhenListEmpty(): void
     {
         $list = DoublyLinkedList::empty();
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(ErrorMessages::INDEX_OUT_OF_BOUND);
+        $this->expectExceptionMessage(ErrorMessages::LINKEDLIST_IS_EMPTY);
 
         $list->get(0);
     }
@@ -962,24 +973,19 @@ class DoublyLinkedListTest extends TestCase
         $this->assertTrue($list->contains(3));
     }
 
-    public function testContainsThrowsWhenValueNotFound(): void
+    public function testContainsReturnsFalseWhenValueNotFound(): void
     {
         $list = DoublyLinkedList::of([1, 2, 3]);
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
-
-        $list->contains(99);
+        $this->assertFalse($list->contains(99));
+        $this->assertFalse($list->contains('1'), 'strict comparison: the string "1" is not the int 1');
+        $this->assertListStructure($list, [1, 2, 3], 'contains() must not change the list');
     }
 
-    public function testContainsThrowsWhenListEmpty(): void
+    public function testContainsReturnsFalseWhenListEmpty(): void
     {
-        $list = DoublyLinkedList::empty();
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(ErrorMessages::LINKEDLIST_IS_EMPTY);
-
-        $list->contains(1);
+        $this->assertFalse(DoublyLinkedList::empty()->contains(1));
+        $this->assertFalse(DoublyLinkedList::empty()->contains(null));
     }
 
     public function testIndexOfReturnsMatchingIndex(): void
@@ -1290,6 +1296,222 @@ class DoublyLinkedListTest extends TestCase
         $this->assertNull($this->headNode($list)->getPrevious());
         $this->assertListStructure($list, [4, 3, 2]);
     }
+    /**
+     * Every method that changes the list, called inside foreach while the
+     * first value is being visited, with the list it leaves behind.
+     *
+     * @return array<string, array{callable(DoublyLinkedList): mixed, list<int>}>
+     */
+    public static function changeDuringIterationProvider(): array
+    {
+        return [
+            'prepend' => [fn ($l) => $l->prepend(0), [0, 1, 2, 3]],
+            'append' => [fn ($l) => $l->append(4), [1, 2, 3, 4]],
+            'insert at 0' => [fn ($l) => $l->insert(0, 0), [0, 1, 2, 3]],
+            'insert in the middle' => [fn ($l) => $l->insert(9, 1), [1, 9, 2, 3]],
+            'insertBefore' => [fn ($l) => $l->insertBefore(2, 9), [1, 9, 2, 3]],
+            'insertAfter' => [fn ($l) => $l->insertAfter(2, 9), [1, 2, 9, 3]],
+            'removeByValue (the current value)' => [fn ($l) => $l->removeByValue(1), [2, 3]],
+            'removeByValue (a later value)' => [fn ($l) => $l->removeByValue(2), [1, 3]],
+            'removeAt' => [fn ($l) => $l->removeAt(1), [1, 3]],
+            'removeHead' => [fn ($l) => $l->removeHead(), [2, 3]],
+            'removeTail' => [fn ($l) => $l->removeTail(), [1, 2]],
+            'clear' => [fn ($l) => $l->clear(), []],
+            'clearAndKeepHead' => [fn ($l) => $l->clearAndKeepHead(), [1]],
+            'reverse' => [fn ($l) => $l->reverse(), [3, 2, 1]],
+        ];
+    }
+
+    #[DataProvider('changeDuringIterationProvider')]
+    public function testChangingTheListDuringForeachThrows(callable $change, array $expectedAfter): void
+    {
+        $list = DoublyLinkedList::of([1, 2, 3]);
+        $seen = [];
+
+        try {
+            foreach ($list as $value) {
+                $seen[] = $value;
+                if ($value === 1) {
+                    $change($list);
+                }
+            }
+            $this->fail('Expected a ConcurrentModificationException');
+        } catch (ConcurrentModificationException $e) {
+            $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
+        }
+
+        $this->assertSame([1], $seen, 'the loop stops at the next step after the change');
+        $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
+    }
+
+    public function testConcurrentModificationExceptionIsARuntimeException(): void
+    {
+        $list = DoublyLinkedList::of([1, 2]);
+
+        $this->expectException(\RuntimeException::class);
+
+        $appended = false;
+        foreach ($list as $value) {
+            if (!$appended) {
+                $list->append(9);   // once, so a missing check fails instead of looping forever
+                $appended = true;
+            }
+        }
+    }
+
+    public function testReadingTheListDuringForeachDoesNotThrow(): void
+    {
+        $list = DoublyLinkedList::of([1, 2, 3]);
+        $seen = [];
+
+        foreach ($list as $value) {
+            $seen[] = $value;
+            $list->get(0);
+            $list->getTail();
+            $list->contains(2);
+            $list->indexOf(3);
+            $list->toArray();
+            $list->getLength();
+            $list->map(fn ($v) => $v * 2);
+            $list->filter(fn ($v) => $v > 1);
+            $list->reduce(fn ($carry, $v) => $carry + $v, 0);
+        }
+
+        $this->assertSame([1, 2, 3], $seen);
+    }
+
+    public function testAFailedChangeDuringForeachDoesNotThrow(): void
+    {
+        $list = DoublyLinkedList::of([1, 2, 3]);
+        $seen = [];
+
+        foreach ($list as $value) {
+            $seen[] = $value;
+            try {
+                $list->removeByValue(99);
+            } catch (InvalidArgumentException) {
+                // nothing was removed, so the loop may go on
+            }
+        }
+
+        $this->assertSame([1, 2, 3], $seen);
+    }
+
+    public function testNestedForeachOverTheSameListDoesNotThrow(): void
+    {
+        $list = DoublyLinkedList::of([1, 2]);
+        $pairs = [];
+
+        foreach ($list as $a) {
+            foreach ($list as $b) {
+                $pairs[] = [$a, $b];
+            }
+        }
+
+        $this->assertSame([[1, 1], [1, 2], [2, 1], [2, 2]], $pairs);
+    }
+
+    public function testChangingTheListAfterBreakThenLoopingAgainWorks(): void
+    {
+        $list = DoublyLinkedList::of([1, 2, 3]);
+
+        foreach ($list as $value) {
+            break;
+        }
+        $list->append(4);
+
+        $this->assertSame([1, 2, 3, 4], iterator_to_array($list));
+    }
+
+    /**
+     * @return array<string, array{callable(DoublyLinkedList): mixed, list<int>}>
+     */
+    public static function changeOnCloneProvider(): array
+    {
+        return [
+            'append' => [fn ($l) => $l->append(4), [1, 2, 3, 4]],
+            'prepend' => [fn ($l) => $l->prepend(0), [0, 1, 2, 3]],
+            'insert' => [fn ($l) => $l->insert(9, 1), [1, 9, 2, 3]],
+            'removeHead' => [fn ($l) => $l->removeHead(), [2, 3]],
+            'removeTail' => [fn ($l) => $l->removeTail(), [1, 2]],
+            'removeAt' => [fn ($l) => $l->removeAt(1), [1, 3]],
+            'removeByValue' => [fn ($l) => $l->removeByValue(3), [1, 2]],
+            'clear' => [fn ($l) => $l->clear(), []],
+            'clearAndKeepHead' => [fn ($l) => $l->clearAndKeepHead(), [1]],
+            'reverse' => [fn ($l) => $l->reverse(), [3, 2, 1]],
+        ];
+    }
+
+    #[DataProvider('changeOnCloneProvider')]
+    public function testChangingACloneDoesNotChangeTheOriginal(callable $change, array $expectedCopy): void
+    {
+        $original = DoublyLinkedList::of([1, 2, 3]);
+        $copy = clone $original;
+
+        $change($copy);
+
+        $this->assertListStructure($copy, $expectedCopy, 'the copy changed');
+        $this->assertListStructure($original, [1, 2, 3], 'the original is untouched');
+    }
+
+    public function testChangingTheOriginalDoesNotChangeTheClone(): void
+    {
+        $original = DoublyLinkedList::of([1, 2, 3]);
+        $copy = clone $original;
+
+        $original->append(4)->removeHead()->reverse();
+
+        $this->assertListStructure($original, [4, 3, 2]);
+        $this->assertListStructure($copy, [1, 2, 3]);
+    }
+
+    public function testCloneSharesNoNodes(): void
+    {
+        $original = DoublyLinkedList::of([1, 2, 3]);
+        $copy = clone $original;
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->assertNotSame($this->nodeAt($original, $i), $this->nodeAt($copy, $i), "node $i");
+        }
+    }
+
+    public function testCloneOfAnEmptyList(): void
+    {
+        $original = DoublyLinkedList::empty();
+        $copy = clone $original;
+
+        $copy->append(1);
+
+        $this->assertListStructure($original, []);
+        $this->assertListStructure($copy, [1]);
+    }
+
+    public function testCloneKeepsValuesAndObjectIdentity(): void
+    {
+        $object = new \stdClass();
+        $original = DoublyLinkedList::of([null, $object, 'a']);
+        $copy = clone $original;
+
+        $this->assertSame([null, $object, 'a'], $copy->toArray(), 'values are copied, objects by reference');
+    }
+
+    public function testACloneCanBeIteratedAndChangedDuringTheOriginalsForeach(): void
+    {
+        $original = DoublyLinkedList::of([1, 2, 3]);
+        $seen = [];
+
+        foreach ($original as $value) {
+            $seen[] = $value;
+            if (count($seen) > 3) {
+                break;   // a clone sharing nodes would make this loop endless
+            }
+            $copy = clone $original;
+            $copy->append($value);
+        }
+
+        $this->assertSame([1, 2, 3], $seen);
+    }
+
 
     /**
      * Walks forward from the head and backward from getTail() and checks both

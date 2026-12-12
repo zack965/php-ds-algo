@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\Contracts\ILinkedList;
+use Zack\PhpDsAlgo\Exception\ConcurrentModificationException;
 
 /**
  * A mutable doubly linked list: every node links to the next and the
@@ -19,6 +20,7 @@ use Zack\PhpDsAlgo\Contracts\ILinkedList;
  */
 class DoublyLinkedList implements IteratorAggregate, ILinkedList
 {
+    private int $modCount = 0;
     private ?DoublyLinkedListNode $head = null;
     private int $length = 0;
     private function __construct(?DoublyLinkedListNode $head = null, ?int $length = 0)
@@ -33,9 +35,16 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
 
     public function getIterator(): \Traversable
     {
+        $expectedModCount = $this->modCount;
+
         $current = $this->head;
 
         while ($current !== null) {
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $next = $current->getNext();
             yield $current->getValue(); // or yield $current->getValue();
             $current = $next;
@@ -167,7 +176,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         }
         $this->head = $newHead;
         $this->length++;
-
+        $this->modCount++;
         return $this;
     }
     /**
@@ -188,7 +197,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             $newNode->setPrevious($tail);
         }
         $this->length++;
-
+        $this->modCount++;
         return $this;
     }
     /**
@@ -219,7 +228,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             $next->setPrevious($newNode);
         }
         $this->length++;
-
+        $this->modCount++;
         return $this;
     }
     /**
@@ -257,7 +266,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         for ($current = $this->head; $current !== null; $current = $current->getNext()) {
             if ($current->getValue() === $value) {
                 $this->unlink($current);
-
+                $this->modCount++;
                 return $this;
             }
         }
@@ -276,7 +285,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         }
         $this->head = null;
         $this->length = 0;
-
+        $this->modCount++;
         return $this;
     }
     /**
@@ -292,7 +301,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         $this->head->getNext()?->setPrevious(null);
         $this->head->setNext(null);
         $this->length = 1;
-
+        $this->modCount++;
         return $this;
     }
     // index start from 0
@@ -312,7 +321,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             $nodeToRemove = $nodeToRemove->getNext();
         }
         $this->unlink($nodeToRemove);
-
+        $this->modCount++;
         return $this;
     }
     /**
@@ -326,7 +335,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
         $this->unlink($this->head);
-
+        $this->modCount++;
         return $this;
     }
 
@@ -368,7 +377,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             $tail = $tail->getNext();
         }
         $this->unlink($tail);
-
+        $this->modCount++;
         return $this;
     }
 
@@ -473,6 +482,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
             $current = $next;
         }
         $this->head = $previous;
+        $this->modCount++;
 
         return $this;
     }
@@ -542,5 +552,15 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         }
 
         return $carry;
+    }
+    public function __clone()
+    {
+        $current = $this->head;
+        $this->head = null;
+        $this->length = 0;
+        while ($current !== null) {
+            $this->append($current->getValue());
+            $current = $current->getNext();
+        }
     }
 }

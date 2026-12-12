@@ -35,8 +35,20 @@ release by release, newest first. Format loosely follows
   - `getHead()` removed; `get(int $index)`, `getTail()` and `toArray()` return **values**
     instead of nodes (`get($i)->getValue()` → `get($i)`); `toArrayValues()` removed (use
     `toArray()`).
-  - `contains()` returns `bool` (`true`; a missing value still throws
-    `NO_NODE_WITH_THIS_VALUE`, an empty list `LINKEDLIST_IS_EMPTY`).
+  - `contains()` returns `bool`: `false` for a missing value and on an empty list (it used to
+    throw `NO_NODE_WITH_THIS_VALUE` / `LINKEDLIST_IS_EMPTY`).
+  - `get()` on an empty list throws `LINKEDLIST_IS_EMPTY` (was `INDEX_OUT_OF_BOUND`); out of
+    range on a non-empty list is still `INDEX_OUT_OF_BOUND`.
+  - `contains()`/`indexOf()`/`insertBefore()`/`insertAfter()`/`removeByValue()` compare with
+    strict `===` in all three lists (`SingleLinkedList`/`DoublyLinkedList` used loose `==`).
+  - `foreach` is fail-fast: changing the list inside its own loop throws the new
+    `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (extends `RuntimeException`)
+    at the next step. Not yet detected: a change on the last step, `clear()`/
+    `clearAndKeepHead()` in a `CircularLinkedList` loop, changes inside
+    `map()`/`filter()`/`reduce()` callbacks.
+  - `fromNodes()`/`ofObjects()` error message comes from the new
+    `ErrorMessages::LINKEDLIST_INVALID_NODE` and names the full node class
+    (`DoublyLinkedList` used to name `SingleLinkedListNode`).
   - `insertBeforeNode()`/`insertAfterNode()` renamed to `insertBefore()`/`insertAfter()`.
   - `IDoublyLinkedList` removed; `DoublyLinkedList` implements `ILinkedList`.
   - `of()` and `fromIterable()` (for arrays) throw `InvalidArgumentException` (`ErrorMessages::LINKEDLIST_VALUES_NOT_A_LIST`,
@@ -48,6 +60,9 @@ release by release, newest first. Format loosely follows
   - `foreach` yields the **values** (keyed `0, 1, 2, …`) instead of the nodes, so no public
     method exposes a node any more. `DoublyLinkedList` has no public backward traversal
     until a reverse iterator is added.
+- Added: `clone` on `SingleLinkedList`/`DoublyLinkedList` makes an independent copy (it used to
+  share the nodes, so changing the copy corrupted the original). `clone` on a non-empty
+  `CircularLinkedList` does not finish yet (known bug).
 - Fixed: `SingleLinkedList::fromNodes()` / `DoublyLinkedList::fromNodes()` (and `ofObjects()`)
   linked the caller's nodes in place, keeping their old links (wrong `getLength()` for
   pre-linked nodes, a cycle for the same node twice, a doubly head with a `previous`) and

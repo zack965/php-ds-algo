@@ -8,7 +8,7 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\Contracts\ILinkedList;
-
+use Zack\PhpDsAlgo\Exception\ConcurrentModificationException;
 
 /**
  * A mutable, circular singly-linked list: like {@see SingleLinkedList},
@@ -29,6 +29,7 @@ use Zack\PhpDsAlgo\Contracts\ILinkedList;
  */
 class CircularLinkedList implements IteratorAggregate, ILinkedList
 {
+    private int $modCount = 0;
     private ?SingleLinkedListNode $head = null;
     private ?SingleLinkedListNode $tail = null;
     private int $length = 0;
@@ -77,9 +78,16 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
      */
     public function getIterator(): \Traversable
     {
+        $expectedModCount = $this->modCount;
+
         $current = $this->head;
 
         for ($i = 0; $i < $this->length; $i++) {
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $next = $current->getNext();
             yield $current->getValue(); // or yield $current->getValue();
             $current = $next;
@@ -223,6 +231,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         }
         $this->head = $newHead;
         $this->length++;
+        $this->modCount++;
 
         return $this;
     }
@@ -242,6 +251,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         }
         $this->tail = $newNode;
         $this->length++;
+        $this->modCount++;
 
         return $this;
     }
@@ -271,6 +281,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
 
         $previousNode->setNext(new SingleLinkedListNode($value, $previousNode->getNext()));
         $this->length++;
+        $this->modCount++;
 
         return $this;
     }
@@ -318,6 +329,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
             $this->tail = $previousNode;
         }
         $this->length--;
+        $this->modCount++;
     }
     /**
      * Removes every node. Changes this list.
@@ -334,6 +346,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $this->head = null;
         $this->tail = null;
         $this->length = 0;
+        $this->modCount++;
 
         return $this;
     }
@@ -352,6 +365,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $this->head->setNext($this->head);
         $this->tail = $this->head;
         $this->length = 1;
+        $this->modCount++;
 
         return $this;
     }
@@ -397,6 +411,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         $this->tail->setNext($this->head);
         $oldHead->setNext(null);
         $this->length--;
+        $this->modCount++;
 
         return $this;
     }
@@ -543,6 +558,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         }
 
         [$this->head, $this->tail] = [$this->tail, $this->head];
+        $this->modCount++;
 
         return $this;
     }
@@ -629,5 +645,18 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         }
 
         return $carry;
+    }
+    public function __clone()
+    {
+        $current = $this->head;
+        $this->head = null;
+        $this->tail = null;
+        $this->length = 0;
+        while ($current !== null) {
+            $this->append($current->getValue());
+            $current = $current->getNext();
+        }
+        // A copy is a new list: the append() calls above must not count as changes.
+        $this->modCount = 0;
     }
 }

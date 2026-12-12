@@ -125,7 +125,7 @@ $list->insertAfter(3, 8);    // [1, 99, 2, 7, 3, 8, 4] — insert 8 just after t
 $list = SingleLinkedList::of([2, 3])->prepend(1)->append(4); // [1, 2, 3, 4]
 ```
 
-`insertBefore()`/`insertAfter()` (renamed from `insertBeforeNode()`/`insertAfterNode()`) locate the target by value (via `indexOf()`, loose `==` comparison) and throw `InvalidArgumentException` (`ErrorMessages::NO_NODE_WITH_THIS_VALUE`) if it isn't found. Inserting before the head or after the tail both work.
+`insertBefore()`/`insertAfter()` (renamed from `insertBeforeNode()`/`insertAfterNode()`) locate the target by value (via `indexOf()`, strict `===` comparison) and throw `InvalidArgumentException` (`ErrorMessages::NO_NODE_WITH_THIS_VALUE`) if it isn't found. Inserting before the head or after the tail both work.
 
 #### Removal (changes the list, returns `$this`)
 
@@ -141,14 +141,14 @@ $list->clearAndKeepHead(); // keeps only the first value — throws if empty
 #### Access
 
 ```php
-$list->get(1);         // value at index 1, throws if out of range
+$list->get(1);         // value at index 1, throws if the list is empty or the index is out of range
 $list->getTail();      // last value, throws if the list is empty
-$list->contains(2);    // true — throws if not found (it never returns false)
-$list->indexOf(2);     // index of the first match, throws if not found
+$list->contains(2);    // true / false (also false on an empty list)
+$list->indexOf(2);     // index of the first match, throws if not found or the list is empty
 $list->getLength();    // int
 ```
 
-`get()`, `getTail()` and `toArray()` return **values**, not nodes (they used to return `SingleLinkedListNode`s, so `get($i)->getValue()` is now `get($i)`). There is no `getHead()`; `get(0)` is the first value. `contains()` returns `bool` but still throws `NO_NODE_WITH_THIS_VALUE` when the value is missing and `LINKEDLIST_IS_EMPTY` on an empty list, so wrap it in `try` or check `getLength()` first.
+`get()`, `getTail()` and `toArray()` return **values**, not nodes (they used to return `SingleLinkedListNode`s, so `get($i)->getValue()` is now `get($i)`). There is no `getHead()`; `get(0)` is the first value. `get()` on an empty list throws `LINKEDLIST_IS_EMPTY` (like `getTail()`); an index outside `0 … getLength() - 1` on a non-empty list throws `INDEX_OUT_OF_BOUND`. `contains()` never throws: it returns `false` for a missing value and on an empty list. All lookups compare with strict `===` (`contains('1')` does not find `1`; a stored `NAN` is never found, and objects match only if they are the same instance).
 
 #### Transformations & functional methods
 
@@ -174,7 +174,21 @@ foreach ($list as $index => $value) {
 
 No public method returns a node any more, so code outside the list can't re-link it and break its length.
 
-All error paths throw `InvalidArgumentException` with a message from `Zack\PhpDsAlgo\Constants\ErrorMessages` (`LINKEDLIST_IS_EMPTY`, `INDEX_OUT_OF_BOUND`, `NO_NODE_WITH_THIS_VALUE`).
+**Don't change the list inside its own `foreach`.** Iteration is fail-fast: if a changing method (`append`, `prepend`, `insert*`, `remove*`, `clear*`, `reverse`) runs while a `foreach` is walking the list, the loop throws `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (a `RuntimeException`) at its next step. The change itself is kept. Reading (`get`, `contains`, `toArray`, `map`, …), nested loops and a change that throws (nothing changed) are fine. To remove items while walking, collect what to remove first, or build a new list with `filter()`.
+
+```php
+foreach ($list as $value) {
+    $list->removeHead();   // ConcurrentModificationException at the next step
+}
+```
+
+Known gaps: a change made while the **last** value is being visited is not detected (the loop just ends), `clear()`/`clearAndKeepHead()` inside a `CircularLinkedList` loop end it silently, and the callbacks of `map()`/`filter()`/`reduce()` are not checked.
+
+#### Copying
+
+`clone $list` gives an independent copy (new nodes, same values; objects stored in it are shared, as with arrays). Changing one list never changes the other. **`clone` on a non-empty `CircularLinkedList` currently never finishes** (it runs out of memory) — use `CircularLinkedList::fromIterable($list)` to copy one until that is fixed. Copying is O(n²) for now (the copy is built with `append()`); `fromIterable($list)` is O(n) for all three lists.
+
+All error paths throw `InvalidArgumentException` with a message from `Zack\PhpDsAlgo\Constants\ErrorMessages` (`LINKEDLIST_IS_EMPTY`, `INDEX_OUT_OF_BOUND`, `NO_NODE_WITH_THIS_VALUE`, `LINKEDLIST_VALUES_NOT_A_LIST`, `LINKEDLIST_INVALID_NODE`), except `ConcurrentModificationException` above.
 
 ---
 
@@ -195,7 +209,7 @@ $list->getTail();               // 1
 
 Because there's no `null` terminator to stop at, `getIterator()` (and every other traversal) is bounded by the tracked node count rather than a `while ($current !== null)` loop — `foreach` over a `CircularLinkedList` yields each value exactly once, not forever.
 
-All the same factories/insertion/removal/access/transformation/functional methods as `SingleLinkedList` are supported (`empty`, `of`, `fromNodes`, `fromIterable`, `ofObjects`, `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce`), throwing the same `ErrorMessages`-backed `InvalidArgumentException`s. One difference: `contains()`/`indexOf()` (and so `insertBefore()`/`insertAfter()`/`removeByValue()`) compare with strict `===` here, while `SingleLinkedList`/`DoublyLinkedList` use loose `==` (`contains('1')` finds `1` there, not here).
+All the same factories/insertion/removal/access/transformation/functional methods as `SingleLinkedList` are supported (`empty`, `of`, `fromNodes`, `fromIterable`, `ofObjects`, `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce`), throwing the same `ErrorMessages`-backed `InvalidArgumentException`s, with the same strict `===` comparison and the same fail-fast `foreach`.
 
 ---
 
@@ -222,7 +236,7 @@ foreach ($list as $value) {
 
 > **Note:** there is currently **no public way to walk a `DoublyLinkedList` backward**. `foreach` yields values head to tail, and the nodes (with their `previous` links) are no longer reachable from outside. A backward iterator is planned; until then use `array_reverse($list->toArray())`.
 
-Supported operations mirror `SingleLinkedList` exactly: `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce`.
+Supported operations mirror `SingleLinkedList` exactly: `prepend`, `append`, `insert`, `insertBefore`, `insertAfter`, `removeByValue`, `removeAt`, `removeHead`, `removeTail`, `clear`, `clearAndKeepHead`, `get`, `getTail`, `contains`, `indexOf`, `reverse`, `toArray`, `map`, `filter`, `reduce` — including fail-fast `foreach` and an independent `clone`.
 
 `DoublyLinkedListNode` differs slightly from `SingleLinkedListNode`: it has `getPrevious()`/`setPrevious(?DoublyLinkedListNode $previous)` in addition to `getNext()`/`setNext()`, but **has no `setValue()`** — nodes are value-immutable once created (only `SingleLinkedListNode` lets you mutate a node's value in place).
 
@@ -1188,6 +1202,7 @@ AlgorythmesGlobalHelpers::swapValuesOfArray($nums, 0, 2); // by reference; $nums
 | `RuntimeException` (SPL) | `MinHeap`/`MaxHeap` (`AbstractBinaryHeap::peek()`/`extract()`) on an empty heap; `PriorityQueue::peek()`/`extract()` on an empty queue (delegates straight to its internal `MaxHeap`/`MinHeap`, whichever `PriorityQueueTypeEnum` was passed to the constructor) | The only structures in this library that throw `RuntimeException` for an empty-container error instead of `InvalidArgumentException` — worth remembering if you're catching by exception type |
 | `RuntimeException` (SPL) | `DijkstraAlgorithm::calculateDistances()` (unknown source node, or a non-numeric/unweighted edge weight hit mid-relaxation); `DijkstraAlgorithm::findShortestPath()` (unknown target node) | See [Shortest Path — DijkstraAlgorithm](#shortest-path--dijkstraalgorithm) |
 | `RuntimeException` (SPL) | `TopologicalSort::run()` on an undirected graph, or on a graph containing a cycle (self-loops included) | See [Topological Sort — TopologicalSort](#topological-sort--topologicalsort) |
+| `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (extends `RuntimeException`) | `foreach` over a `SingleLinkedList`/`CircularLinkedList`/`DoublyLinkedList` when the list was changed inside the loop | Message `"The list was structurally modified during iteration."`; see [Iteration](#iteration) |
 | `Zack\PhpDsAlgo\Exception\NotFoundException` | `GraphBreadthFirstTraversal::traverse()`, `GraphDepthFirstTraversal::traverse()` | Built via `NotFoundException::nodeNotFound($value)` |
 | `Zack\PhpDsAlgo\Exception\DuplicateNodeException` | `Graph::addNode()` on a duplicate | Built via `DuplicateNodeException::nodeDuplicate($value)` |
 | `Zack\PhpDsAlgo\Exception\EdgeNotFoundException` | `Graph::getEdge()` on a missing edge | Built via `EdgeNotFoundException::edgeNotFound($source, $destination)` |

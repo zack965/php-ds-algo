@@ -67,12 +67,14 @@ The API matches [`SingleLinkedList`](01-single-linked-list.md):
   `insertAfter` (formerly `insertBeforeNode` / `insertAfterNode`)
 - **Removal:** `removeHead`, `removeTail`, `removeAt`, `removeByValue`,
   `clear`, `clearAndKeepHead`
-- **Access:** `get` and `getTail` (values, not nodes), `contains` (`true`,
-  or throws), `indexOf`, `getLength`
+- **Access:** `get` and `getTail` (values, not nodes), `contains`
+  (`true`/`false`, strict `===`), `indexOf`, `getLength`
 - **Transformation:** `reverse`, `map`, `filter`, `reduce`, `toArray`
   (values; `toArrayValues` was removed)
 - **Iteration:** `foreach` over values, head to tail, keyed `0, 1, 2, …`
-  (`IteratorAggregate`; it used to yield nodes)
+  (`IteratorAggregate`; it used to yield nodes). Fail-fast: changing the list
+  inside the loop throws `ConcurrentModificationException`.
+- **Copying:** `clone $list` makes an independent copy (new nodes).
 
 No public method returns a node, so the `previous` links can't be reached
 from outside, and there is **no backward iteration yet**. Until one is

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\Contracts\ILinkedList;
+use Zack\PhpDsAlgo\Exception\ConcurrentModificationException;
 
 /**
  * A mutable singly linked list.
@@ -19,6 +20,7 @@ use Zack\PhpDsAlgo\Contracts\ILinkedList;
  */
 class SingleLinkedList implements IteratorAggregate, ILinkedList
 {
+    private int $modCount = 0;
     private ?SingleLinkedListNode $head = null;
     private int $length = 0;
     // Constructor
@@ -42,9 +44,15 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
     public function getIterator(): \Traversable
     {
+        $expectedModCount = $this->modCount;
         $current = $this->head;
 
         while ($current !== null) {
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $next = $current->getNext();
             yield $current->getValue(); // or yield $current->getValue();
             $current = $next;
@@ -160,6 +168,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     {
         $this->head = new SingleLinkedListNode($value, $this->head);
         $this->length++;
+        $this->modCount++;
 
         return $this;
     }
@@ -180,6 +189,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
             $current->setNext($newNode);
         }
         $this->length++;
+        $this->modCount++;
 
         return $this;
     }
@@ -206,6 +216,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         $previousNode->setNext(new SingleLinkedListNode($value, $previousNode->getNext()));
         $this->length++;
+        $this->modCount++;
 
         return $this;
     }
@@ -231,6 +242,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
                 $current->setNext($nodeToRemove->getNext());
                 $nodeToRemove->setNext(null);
                 $this->length--;
+                $this->modCount++;
 
                 return $this;
             }
@@ -251,6 +263,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         }
         $this->head = null;
         $this->length = 0;
+        $this->modCount++;
 
         return $this;
     }
@@ -266,6 +279,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         }
         $this->head->setNext(null);
         $this->length = 1;
+        $this->modCount++;
 
         return $this;
     }
@@ -293,6 +307,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $previousNode->setNext($nodeToRemove->getNext());
         $nodeToRemove->setNext(null);
         $this->length--;
+        $this->modCount++;
 
         return $this;
     }
@@ -310,6 +325,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         $this->head = $oldHead->getNext();
         $oldHead->setNext(null);
         $this->length--;
+        $this->modCount++;
 
         return $this;
     }
@@ -326,6 +342,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head->getNext() === null) {
             $this->head = null;
             $this->length = 0;
+            $this->modCount++;
 
             return $this;
         }
@@ -336,6 +353,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         }
         $current->setNext(null);
         $this->length--;
+        $this->modCount++;
 
         return $this;
     }
@@ -441,6 +459,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
             $current = $next;
         }
         $this->head = $previous;
+        $this->modCount++;
 
         return $this;
     }
@@ -511,5 +530,17 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         }
 
         return $carry;
+    }
+    public function __clone()
+    {
+        $current = $this->head;
+        $this->head = null;
+        $this->length = 0;
+        while ($current !== null) {
+            $this->append($current->getValue());
+            $current = $current->getNext();
+        }
+        // A copy is a new list: the append() calls above must not count as changes.
+        $this->modCount = 0;
     }
 }
