@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
 
 namespace Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly;
 
 use InvalidArgumentException;
 use IteratorAggregate;
+use Zack\PhpDsAlgo\Algorithmes\GeneralArrayAlgorithms;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\Contracts\ILinkedList;
 use Zack\PhpDsAlgo\Exception\ConcurrentModificationException;
@@ -23,7 +25,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     private int $modCount = 0;
     private ?DoublyLinkedListNode $head = null;
     private int $length = 0;
-    private function __construct(?DoublyLinkedListNode $head = null, ?int $length = 0)
+    private function __construct(?DoublyLinkedListNode $head = null, int $length = 0)
     {
         $this->head = $head;
         $this->length = $length;
@@ -54,16 +56,12 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
 
         while ($current !== null) {
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $next = $current->getNext();
             yield $current->getValue();
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $current = $next;
         }
@@ -264,7 +262,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     }
     /**
      * Inserts $value immediately before the first occurrence of $target
-     * (compared with ===). Changes this list. O(n).
+     * (compared with ===, NAN matching NAN). Changes this list. O(n).
      *
      * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
      *                                  NO_NODE_WITH_THIS_VALUE if $target is not in the list
@@ -272,11 +270,14 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     public function insertBefore(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
+        if ($index === -1) {
+            throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        }
         return $this->insert($value, $index);
     }
     /**
      * Inserts $value immediately after the first occurrence of $target
-     * (compared with ===). Changes this list. O(n).
+     * (compared with ===, NAN matching NAN). Changes this list. O(n).
      *
      * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
      *                                  NO_NODE_WITH_THIS_VALUE if $target is not in the list
@@ -284,11 +285,14 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     public function insertAfter(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
+        if ($index === -1) {
+            throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        }
         return $this->insert($value, $index + 1);
     }
 
     /**
-     * Removes the first occurrence of $value (compared with ===). Changes this
+     * Removes the first occurrence of $value (compared with ===, NAN matching NAN). Changes this
      * list. O(n).
      *
      * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
@@ -301,7 +305,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         }
 
         for ($current = $this->head; $current !== null; $current = $current->getNext()) {
-            if ($current->getValue() === $value) {
+            if (GeneralArrayAlgorithms::equals($current->getValue(), $value)) {
                 $this->unlink($current);
                 $this->modCount++;
                 return $this;
@@ -312,14 +316,15 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     }
     /**
      * Removes every value. The removed nodes are unlinked one by one. Changes
-     * this list. O(n).
+     * this list. O(n). On an empty list it does nothing (no exception, not
+     * counted as a change).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is already empty
+     * @return $this the same list, now empty
      */
     public function clear(): self
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return $this;
         }
 
         self::cleanupNodes($this->head);
@@ -332,13 +337,14 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     /**
      * Removes every value except the first. The removed nodes are
      * unlinked one by one. Changes this list. O(n).
+     * On an empty list it does nothing (no exception, not counted as a change).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
+     * @return $this the same list, with at most its first value
      */
     public function clearAndKeepHead(): self
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return $this;
         }
         $firstNode = $this->head->getNext();
         $this->head->setNext(null);
@@ -498,7 +504,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         return $current->getValue();
     }
     /**
-     * True when the list holds $value (compared with ===); false otherwise,
+     * True when the list holds $value (compared with ===, NAN matching NAN); false otherwise,
      * also on an empty list. Never throws. O(n).
      */
     public function contains(mixed $value): bool
@@ -508,7 +514,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         }
         $current = $this->head;
         while ($current !== null) {
-            if ($current->getValue() === $value) {
+            if (GeneralArrayAlgorithms::equals($current->getValue(), $value)) {
                 return true;
             }
             $current = $current->getNext();
@@ -517,10 +523,10 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     }
     /**
      * Returns the index (0-based) of the first occurrence of $value (compared
-     * with ===). O(n).
+     * with ===, NAN matching NAN), or -1 if $value is not in the list. O(n).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
-     *                                  NO_NODE_WITH_THIS_VALUE if $value is not in the list
+     * @return int the index, or -1 when not found
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
      */
     public function indexOf(mixed $value): int
     {
@@ -531,28 +537,31 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         $current = $this->head;
         $currentIndex = 0;
         while ($current !== null) {
-            if ($current->getValue() === $value) {
+            if (GeneralArrayAlgorithms::equals($current->getValue(), $value)) {
                 return $currentIndex;
             }
             $current = $current->getNext();
             $currentIndex++;
         }
 
-        throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        // throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+
+        return -1;
     }
 
     // Transformations
     // two pointer solution
     /**
      * Reverses the order of the values in place by swapping each node's next
-     * and previous links. Changes this list. O(n).
+     * and previous links. Changes this list. O(n). On an empty list it does
+     * nothing (no exception, not counted as a change).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
+     * @return $this the same list, reversed
      */
     public function reverse(): self
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return $this;
         }
 
         $current = $this->head;
@@ -612,9 +621,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         while ($current !== null) {
             $values[] = $fn($current->getValue());
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $current = $current->getNext();
         }
@@ -647,9 +654,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
                 $values[] = $value;
             }
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $current = $current->getNext();
         }
@@ -674,9 +679,7 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         while ($current !== null) {
             $carry = $fn($carry, $current->getValue());
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $current = $current->getNext();
         }
@@ -703,11 +706,13 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
     }
     /**
      * True when $other holds the same values in the same order, compared with
-     * ===. $other can be any ILinkedList, also of another list type; the same
+     * === (NAN matches NAN). $other can be any ILinkedList, also of another list type; the same
      * instance is always equal to itself. Neither list is changed. O(n).
      *
      * Compare lists with this method, not with == (PHP's operators compare the
-     * nodes and can fail with a fatal Error).
+     * nodes and can fail with a fatal Error). Equality across list types is
+     * part of the contract (see ILinkedList::equals()); to also require the
+     * same type, use `$a::class === $b::class && $a->equals($b)`.
      */
     public function equals(ILinkedList $other): bool
     {
@@ -717,7 +722,13 @@ class DoublyLinkedList implements IteratorAggregate, ILinkedList
         if ($this->length !== $other->getLength()) {
             return false;
         }
-        return $this->toArray() === $other->toArray();
+        $mine = $this->toArray();
+        foreach ($other->toArray() as $i => $value) {
+            if (!GeneralArrayAlgorithms::equals($mine[$i], $value)) {
+                return false;
+            }
+        }
+        return true;
     }
     /**
      * True when the list holds no values (getLength() === 0). O(1).

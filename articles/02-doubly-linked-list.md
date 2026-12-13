@@ -68,9 +68,10 @@ The API matches [`SingleLinkedList`](01-single-linked-list.md):
 - **Removal:** `removeHead`, `removeTail`, `removeAt`, `removeByValue`,
   `clear`, `clearAndKeepHead`
 - **Access:** `get` and `getTail` (values, not nodes), `contains`
-  (`true`/`false`, strict `===`), `indexOf`, `getLength`, `isEmpty`
+  (`true`/`false`, strict `===`, `NAN` matching `NAN`), `indexOf`, `getLength`, `isEmpty`
 - **Comparing:** `equals($other)` — same values in the same order, strict
-  `===`, any list type. Never use `==` on two lists: it ends in a fatal
+  `===`, any list type (deliberate: a doubly and a singly list with the same
+  values are equal, since the `previous` links are never visible). Never use `==` on two lists: it ends in a fatal
   `Error` ("Nesting level too deep") because of the `previous` links.
 - **Transformation:** `reverse`, `map`, `filter`, `reduce`, `toArray`
   (values; `toArrayValues` was removed)

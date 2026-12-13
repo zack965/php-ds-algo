@@ -5,7 +5,6 @@ namespace Zack\PhpDsAlgo\DataStructure\Tree;
 
 use InvalidArgumentException;
 use Zack\PhpDsAlgo\Contracts\Tree\IBinarySearchTree;
-use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList;
 use Zack\PhpDsAlgo\DataStructure\Queue\Queue;
 
 /**

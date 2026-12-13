@@ -6,6 +6,7 @@ namespace Zack\PhpDsAlgo\DataStructure\LinkedList\Single;
 
 use InvalidArgumentException;
 use IteratorAggregate;
+use Zack\PhpDsAlgo\Algorithmes\GeneralArrayAlgorithms;
 use Zack\PhpDsAlgo\Constants\ErrorMessages;
 use Zack\PhpDsAlgo\Contracts\ILinkedList;
 use Zack\PhpDsAlgo\Exception\ConcurrentModificationException;
@@ -42,7 +43,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     private function __construct(
         ?SingleLinkedListNode $head = null,
         ?SingleLinkedListNode $tail = null,
-        ?int $length = 0
+        int $length = 0
     ) {
         $this->head = $head;
         $this->tail = $tail;
@@ -91,16 +92,12 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
 
         for ($i = 0; $i < $this->length; $i++) {
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $next = $current->getNext();
             yield $current->getValue();
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $current = $next;
         }
@@ -219,7 +216,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     // methods of insertions    
     /**
      * Inserts $value immediately before the first occurrence of $target
-     * (compared with ===). Changes this list. O(n).
+     * (compared with ===, NAN matching NAN). Changes this list. O(n).
      *
      * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
      *                                  NO_NODE_WITH_THIS_VALUE if $target is not in the list
@@ -227,11 +224,14 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     public function insertBefore(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
+        if ($index === -1) {
+            throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        }
         return $this->insert($value, $index);
     }
     /**
      * Inserts $value immediately after the first occurrence of $target
-     * (compared with ===). Changes this list. O(n).
+     * (compared with ===, NAN matching NAN). Changes this list. O(n).
      *
      * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
      *                                  NO_NODE_WITH_THIS_VALUE if $target is not in the list
@@ -239,6 +239,9 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     public function insertAfter(mixed $target, mixed $value): self
     {
         $index = $this->indexOf($target);
+        if ($index === -1) {
+            throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        }
         return $this->insert($value, $index + 1);
     }
 
@@ -315,7 +318,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     }
     // methods of removal
     /**
-     * Removes the first occurrence of $value (compared with ===). Changes this
+     * Removes the first occurrence of $value (compared with ===, NAN matching NAN). Changes this
      * list. O(n).
      *
      * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
@@ -326,14 +329,14 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         if ($this->head === null) {
             throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
         }
-        if ($this->head->getValue() === $value) {
+        if (GeneralArrayAlgorithms::equals($this->head->getValue(), $value)) {
             return $this->removeHead();
         }
 
         $previousNode = $this->head;
         for ($i = 1; $i < $this->length; $i++) {
             $nodeToRemove = $previousNode->getNext();
-            if ($nodeToRemove->getValue() === $value) {
+            if (GeneralArrayAlgorithms::equals($nodeToRemove->getValue(), $value)) {
                 $this->unlinkAfter($previousNode);
 
                 return $this;
@@ -362,14 +365,15 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     }
     /**
      * Removes every value. The removed nodes are unlinked one by one. Changes
-     * this list. O(n).
+     * this list. O(n). On an empty list it does nothing (no exception, not
+     * counted as a change).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is already empty
+     * @return $this the same list, now empty
      */
     public function clear(): self
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return $this;
         }
         // Break the circle so the nodes are not left pointing at each other.
         self::cleanupNodes($this->head);
@@ -385,13 +389,14 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     /**
      * Removes every value except the first, which then points to itself. The removed nodes are
      * unlinked one by one. Changes this list. O(n).
+     * On an empty list it does nothing (no exception, not counted as a change).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
+     * @return $this the same list, with at most its first value
      */
     public function clearAndKeepHead(): self
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(ErrorMessages::LINKEDLIST_IS_EMPTY);
+            return $this;
         }
         $firstNode = $this->head->getNext();
         $this->tail->setNext(null);
@@ -545,7 +550,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         return $this->tail->getValue();
     }
     /**
-     * True when the list holds $value (compared with ===); false otherwise,
+     * True when the list holds $value (compared with ===, NAN matching NAN); false otherwise,
      * also on an empty list. Never throws. O(n).
      */
     public function contains(mixed $value): bool
@@ -555,7 +560,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         }
         $current = $this->head;
         for ($i = 0; $i < $this->length; $i++) {
-            if ($current->getValue() === $value) {
+            if (GeneralArrayAlgorithms::equals($current->getValue(), $value)) {
                 return true;
             }
 
@@ -565,10 +570,10 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     }
     /**
      * Returns the index (0-based) of the first occurrence of $value (compared
-     * with ===). O(n).
+     * with ===, NAN matching NAN), or -1 if $value is not in the list. O(n).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
-     *                                  NO_NODE_WITH_THIS_VALUE if $value is not in the list
+     * @return int the index, or -1 when not found
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
      */
     public function indexOf(mixed $value): int
     {
@@ -578,28 +583,28 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
 
         $current = $this->head;
         for ($currentIndex = 0; $currentIndex < $this->length; $currentIndex++) {
-            if ($current->getValue() === $value) {
+            if (GeneralArrayAlgorithms::equals($current->getValue(), $value)) {
                 return $currentIndex;
             }
             $current = $current->getNext();
         }
 
-        throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        // throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        return -1;
     }
     // Transformations
     // two pointer solution
     /**
      * Reverses the order of the values in place. The old head becomes the tail
-     * and still points to the new head. Changes this list. O(n).
+     * and still points to the new head. Changes this list. O(n). On an empty
+     * list it does nothing (no exception, not counted as a change).
      *
-     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
+     * @return $this the same list, reversed
      */
     public function reverse(): self
     {
         if ($this->head === null) {
-            throw new InvalidArgumentException(
-                ErrorMessages::LINKEDLIST_IS_EMPTY
-            );
+            return $this;
         }
 
         $current = $this->head;
@@ -660,9 +665,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         for ($i = 0; $i < $this->length; $i++) {
             $values[] = $fn($current->getValue());
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $current = $current->getNext();
         }
@@ -695,9 +698,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
                 $values[] = $value;
             }
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
 
             $current = $current->getNext();
@@ -723,9 +724,7 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         for ($i = 0; $i < $this->length; $i++) {
             $carry = $fn($carry, $current->getValue());
             if ($expectedModCount !== $this->modCount) {
-                throw new ConcurrentModificationException(
-                    'The list was structurally modified during iteration.'
-                );
+                throw new ConcurrentModificationException(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION);
             }
             $current = $current->getNext();
         }
@@ -759,11 +758,13 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
     }
     /**
      * True when $other holds the same values in the same order, compared with
-     * ===. $other can be any ILinkedList, also of another list type; the same
+     * === (NAN matches NAN). $other can be any ILinkedList, also of another list type; the same
      * instance is always equal to itself. Neither list is changed. O(n).
      *
      * Compare lists with this method, not with == (PHP's operators compare the
-     * nodes and can fail with a fatal Error).
+     * nodes and can fail with a fatal Error). Equality across list types is
+     * part of the contract (see ILinkedList::equals()); to also require the
+     * same type, use `$a::class === $b::class && $a->equals($b)`.
      */
     public function equals(ILinkedList $other): bool
     {
@@ -773,7 +774,13 @@ class CircularLinkedList implements IteratorAggregate, ILinkedList
         if ($this->length !== $other->getLength()) {
             return false;
         }
-        return $this->toArray() === $other->toArray();
+        $mine = $this->toArray();
+        foreach ($other->toArray() as $i => $value) {
+            if (!GeneralArrayAlgorithms::equals($mine[$i], $value)) {
+                return false;
+            }
+        }
+        return true;
     }
     /**
      * True when the list holds no values (getLength() === 0). O(1).

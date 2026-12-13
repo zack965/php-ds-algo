@@ -789,14 +789,24 @@ class CircularLinkedListTest extends TestCase
         $this->assertSame([], $result->toArray());
     }
 
-    public function testClearThrowsWhenListAlreadyEmpty(): void
+    public function testClearOnAnEmptyListDoesNothing(): void
+    {
+        $list = CircularLinkedList::empty();
+        $modCount = new \ReflectionProperty($list, 'modCount');
+
+        $this->assertSame($list, $list->clear(), 'returns the same list');
+        $this->assertTrue($list->isEmpty());
+        $this->assertSame([], $list->toArray());
+        $this->assertSame(0, $modCount->getValue($list), 'a call that changes nothing is not a change');
+    }
+
+    public function testClearOnAnEmptyListCanBeChained(): void
     {
         $list = CircularLinkedList::empty();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(ErrorMessages::LINKEDLIST_IS_EMPTY);
+        $list->clear()->append(1)->append(2);
 
-        $list->clear();
+        $this->assertSame([1, 2], $list->toArray());
     }
 
     public function testClearAndKeepHeadKeepsOnlyTheHeadValue(): void
@@ -809,14 +819,24 @@ class CircularLinkedListTest extends TestCase
         $this->assertIsCircular($result);
     }
 
-    public function testClearAndKeepHeadThrowsWhenListEmpty(): void
+    public function testClearAndKeepHeadOnAnEmptyListDoesNothing(): void
+    {
+        $list = CircularLinkedList::empty();
+        $modCount = new \ReflectionProperty($list, 'modCount');
+
+        $this->assertSame($list, $list->clearAndKeepHead(), 'returns the same list');
+        $this->assertTrue($list->isEmpty());
+        $this->assertSame([], $list->toArray());
+        $this->assertSame(0, $modCount->getValue($list), 'a call that changes nothing is not a change');
+    }
+
+    public function testClearAndKeepHeadOnAnEmptyListCanBeChained(): void
     {
         $list = CircularLinkedList::empty();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(ErrorMessages::LINKEDLIST_IS_EMPTY);
+        $list->clearAndKeepHead()->append(1)->append(2)->clearAndKeepHead();
 
-        $list->clearAndKeepHead();
+        $this->assertSame([1], $list->toArray());
     }
 
     // --- Access: get / getTail / contains / indexOf ---
@@ -977,14 +997,54 @@ class CircularLinkedListTest extends TestCase
         $list->indexOf(1);
     }
 
-    public function testIndexOfThrowsWhenValueNotFound(): void
+    public function testIndexOfReturnsMinusOneWhenValueNotFound(): void
     {
         $list = CircularLinkedList::of([1, 2, 3]);
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
+        $this->assertSame(-1, $list->indexOf(99));
+        $this->assertSame([1, 2, 3], $list->toArray(), 'a failed lookup does not change the list');
+    }
 
-        $list->indexOf(99);
+    public function testIndexOfComparesStrictlySoALooseMatchReturnsMinusOne(): void
+    {
+        $list = CircularLinkedList::of([1, 0, null]);
+
+        $this->assertSame(-1, $list->indexOf('1'));
+        $this->assertSame(-1, $list->indexOf(false));
+        $this->assertSame(2, $list->indexOf(null));
+    }
+
+    public function testIndexOfReturnsTheFirstOccurrence(): void
+    {
+        $list = CircularLinkedList::of([5, 7, 5, 7]);
+
+        $this->assertSame(0, $list->indexOf(5));
+        $this->assertSame(1, $list->indexOf(7));
+    }
+
+    public function testIndexOfOnASingleValueList(): void
+    {
+        $list = CircularLinkedList::of([42]);
+
+        $this->assertSame(0, $list->indexOf(42));
+        $this->assertSame(-1, $list->indexOf(41));
+    }
+
+    public function testInsertBeforeOrAfterAMissingTargetLeavesTheListUnchanged(): void
+    {
+        // insertBefore()/insertAfter() find the target with indexOf(): a -1 from it
+        // must become NO_NODE_WITH_THIS_VALUE, never an index (insertAfter() used to
+        // put the value at the head).
+        foreach (['insertBefore', 'insertAfter'] as $method) {
+            $list = CircularLinkedList::of([1, 2, 3]);
+            try {
+                $list->$method(99, 0);
+                $this->fail("$method should throw for a missing target");
+            } catch (InvalidArgumentException $e) {
+                $this->assertSame(ErrorMessages::NO_NODE_WITH_THIS_VALUE, $e->getMessage());
+            }
+            $this->assertSame([1, 2, 3], $list->toArray(), "$method left the list unchanged");
+        }
     }
 
     // --- Transformations ---
@@ -1019,14 +1079,24 @@ class CircularLinkedListTest extends TestCase
         $this->assertSame(3, $list->getLength());
     }
 
-    public function testReverseThrowsWhenListEmpty(): void
+    public function testReverseOnAnEmptyListDoesNothing(): void
+    {
+        $list = CircularLinkedList::empty();
+        $modCount = new \ReflectionProperty($list, 'modCount');
+
+        $this->assertSame($list, $list->reverse(), 'returns the same list');
+        $this->assertTrue($list->isEmpty());
+        $this->assertSame([], $list->toArray());
+        $this->assertSame(0, $modCount->getValue($list), 'a call that changes nothing is not a change');
+    }
+
+    public function testReverseOnAnEmptyListCanBeChained(): void
     {
         $list = CircularLinkedList::empty();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(ErrorMessages::LINKEDLIST_IS_EMPTY);
+        $list->reverse()->append(1)->append(2);
 
-        $list->reverse();
+        $this->assertSame([1, 2], $list->toArray());
     }
 
     public function testToArrayReturnsValuesInOrder(): void
@@ -1334,7 +1404,7 @@ class CircularLinkedListTest extends TestCase
             }
             $this->fail('Expected a ConcurrentModificationException');
         } catch (ConcurrentModificationException $e) {
-            $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
+            $this->assertSame(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION, $e->getMessage());
         }
 
         $this->assertSame([1], $seen, 'the loop stops at the next step after the change');
@@ -1397,7 +1467,7 @@ class CircularLinkedListTest extends TestCase
             }
             $this->fail('Expected a ConcurrentModificationException');
         } catch (ConcurrentModificationException $e) {
-            $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
+            $this->assertSame(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION, $e->getMessage());
         }
 
         $this->assertSame(array_slice([1, 2, 3], 0, $at), $seen, 'the loop stops right after the change');
@@ -1412,6 +1482,33 @@ class CircularLinkedListTest extends TestCase
         foreach ($list as $value) {
             $list->removeHead();
         }
+    }
+
+    public function testClearingAnEmptiedListAgainDoesNothing(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+        $modCount = new \ReflectionProperty($list, 'modCount');
+
+        $list->clear();
+        $afterFirstClear = $modCount->getValue($list);
+        $list->clear();
+
+        $this->assertSame([], $list->toArray());
+        $this->assertSame($afterFirstClear, $modCount->getValue($list), 'only the first clear() counts');
+    }
+
+    public function testClearReverseOrClearAndKeepHeadOnAnEmptyListDuringAnIterationOfAnotherListDoesNotThrow(): void
+    {
+        $list = CircularLinkedList::of([1, 2, 3]);
+        $empty = CircularLinkedList::empty();
+        $seen = [];
+
+        foreach ($list as $value) {
+            $seen[] = $value;
+            $empty->clear()->reverse()->clearAndKeepHead();
+        }
+
+        $this->assertSame([1, 2, 3], $seen);
     }
 
     public function testConcurrentModificationExceptionIsARuntimeException(): void
@@ -1714,7 +1811,7 @@ class CircularLinkedListTest extends TestCase
             $run();
             $this->fail('Expected a ConcurrentModificationException');
         } catch (ConcurrentModificationException $e) {
-            $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
+            $this->assertSame(ErrorMessages::LINKEDLIST_CHANGED_DURING_ITERATION, $e->getMessage());
         }
     }
 
@@ -1796,6 +1893,115 @@ class CircularLinkedListTest extends TestCase
 
         $this->assertTrue(CircularLinkedList::of([$object])->equals(CircularLinkedList::of([$object])));
         $this->assertFalse(CircularLinkedList::of([new \stdClass()])->equals(CircularLinkedList::of([new \stdClass()])));
+    }
+
+    // --- Value equality: GeneralArrayAlgorithms::equals() (=== except NAN equals NAN) ---
+
+    public function testContainsAndIndexOfFindNan(): void
+    {
+        $list = CircularLinkedList::of([1, NAN, 3]);
+
+        $this->assertTrue($list->contains(NAN));
+        $this->assertSame(1, $list->indexOf(NAN));
+    }
+
+    /**
+     * @return array<string, array{list<mixed>, list<mixed>}>
+     */
+    public static function removeNanProvider(): array
+    {
+        return [
+            'NAN at the head' => [[NAN, 1, 2], [1, 2]],
+            'NAN in the middle' => [[1, NAN, 2], [1, 2]],
+            'NAN at the tail' => [[1, 2, NAN], [1, 2]],
+            'NAN as the only value' => [[NAN], []],
+            'only the first NAN' => [[NAN, 1, NAN], [1, NAN]],
+        ];
+    }
+
+    #[DataProvider('removeNanProvider')]
+    public function testRemoveByValueRemovesNan(array $values, array $expected): void
+    {
+        $list = CircularLinkedList::of($values);
+
+        $list->removeByValue(NAN);
+
+        $this->assertSame(count($expected), $list->getLength());
+        $this->assertTrue(CircularLinkedList::of($expected)->equals($list), 'the first NAN is removed');
+    }
+
+    public function testInsertBeforeAndAfterANanTarget(): void
+    {
+        $list = CircularLinkedList::of([1, NAN, 3]);
+
+        $list->insertBefore(NAN, 'before')->insertAfter(NAN, 'after');
+
+        $this->assertSame(1, $list->get(0));
+        $this->assertSame('before', $list->get(1));
+        $this->assertNan($list->get(2));
+        $this->assertSame('after', $list->get(3));
+        $this->assertSame(3, $list->get(4));
+    }
+
+    public function testListsHoldingNanAreEqual(): void
+    {
+        $list = CircularLinkedList::of([1, NAN, 3]);
+
+        $this->assertTrue($list->equals(clone $list), 'a list equals its own copy');
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList::of([1, NAN, 3])));
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList::of([1, NAN, 3])));
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Single\CircularLinkedList::of([1, NAN, 3])));
+        $this->assertTrue($list->equals(\Zack\PhpDsAlgo\DataStructure\LinkedList\Doubly\DoublyLinkedList::of([1, NAN, 3])));
+        $this->assertFalse($list->equals(CircularLinkedList::of([1, NAN, 4])));
+        $this->assertFalse($list->equals(CircularLinkedList::of([1, 2, 3])), 'NAN equals only NAN');
+    }
+
+    /**
+     * Apart from NAN, the comparison is still strict ===.
+     *
+     * @return array<string, array{mixed, mixed}>
+     */
+    public static function strictMismatchProvider(): array
+    {
+        return [
+            "'1' vs 1" => ['1', 1],
+            'null vs 0' => [null, 0],
+            'false vs 0' => [false, 0],
+            "'' vs null" => ['', null],
+            '1.0 vs 1' => [1.0, 1],
+            'NAN vs 0' => [NAN, 0],
+            "NAN vs 'NAN'" => [NAN, 'NAN'],
+            'two equal objects that are not the same instance' => [new \ArrayObject([1]), new \ArrayObject([1])],
+            'an array holding NAN (only top-level NAN is special)' => [[NAN], [NAN]],
+        ];
+    }
+
+    #[DataProvider('strictMismatchProvider')]
+    public function testLookupsStayStrictApartFromNan(mixed $stored, mixed $searched): void
+    {
+        $list = CircularLinkedList::of([$stored]);
+
+        $this->assertFalse($list->contains($searched));
+        $this->assertSame(-1, $list->indexOf($searched));
+        $this->assertFalse($list->equals(CircularLinkedList::of([$searched])));
+        try {
+            $list->removeByValue($searched);
+            $this->fail('removeByValue() should not match');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame(ErrorMessages::NO_NODE_WITH_THIS_VALUE, $e->getMessage());
+        }
+        $this->assertSame(1, $list->getLength());
+    }
+
+    public function testTheSameObjectInstanceIsFound(): void
+    {
+        $object = new \ArrayObject([1]);
+        $list = CircularLinkedList::of([1, $object]);
+
+        $this->assertTrue($list->contains($object));
+        $this->assertSame(1, $list->indexOf($object));
+        $list->removeByValue($object);
+        $this->assertSame([1], $list->toArray());
     }
 
     public function testEqualsComparesValuesAcrossListTypes(): void

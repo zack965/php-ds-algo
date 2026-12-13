@@ -84,7 +84,7 @@ $list->removeHead();
 $list->removeTail();
 $list->removeAt($index);
 $list->removeByValue($value);
-$list->clear();             // empty the list
+$list->clear();             // empty the list (does nothing if already empty)
 $list->clearAndKeepHead();  // keep only the first value
 ```
 
@@ -93,7 +93,7 @@ $list->clearAndKeepHead();  // keep only the first value
 $list->get($index);      // the value at an index (get(0) is the first value)
 $list->getTail();        // the last value
 $list->contains($value); // true or false
-$list->indexOf($value);  // position of the first match, or throws
+$list->indexOf($value);  // position of the first match, or -1 if not found
 $list->getLength();
 $list->isEmpty();        // true when the list has no values
 ```
@@ -102,7 +102,9 @@ $list->isEmpty();        // true when the list has no values
 nodes, and there is no `getHead()`. `contains()` returns `false` for a
 missing value and on an empty list; `get()` on an empty list throws
 `LINKEDLIST_IS_EMPTY`. Lookups compare with strict `===`, so `contains('1')`
-does not find `1`, and an object is only found if it is the same instance.
+does not find `1`, and an object is only found if it is the same instance. The
+one exception is `NAN`: it matches `NAN` (via `GeneralArrayAlgorithms::equals()`,
+like `Set`), so a stored `NAN` can be found and removed.
 
 ### Transformation & functional methods
 ```php
@@ -153,7 +155,9 @@ shared the nodes and a change to the copy corrupted the original.)
 
 ### Comparing
 `$a->equals($b)` is `true` when `$b` (any of the three list types) holds the
-same values in the same order, compared with strict `===`. Never use `==` on
+same values in the same order, compared with strict `===` (`NAN` matching `NAN`). That cross-type
+equality is deliberate: the internal links differ between the three lists, but
+nothing public shows them, so only the values count. Never use `==` on
 two lists: PHP compares their private nodes recursively, which stops the
 script with a fatal `Error` on long (or circular) lists.
 
@@ -209,7 +213,7 @@ Iteration, `toArray()`, `map()`, `filter()` and the other traversals visit
 each element exactly once (they count `length` steps instead of waiting for a
 `null`), so you use them the same way as on a regular list.
 
-It compares values with strict `===`, and its `foreach` and its
+It compares values with strict `===` (`NAN` matching `NAN`), and its `foreach` and its
 `map()`/`filter()`/`reduce()` callbacks are fail-fast, like `SingleLinkedList`. `clone`
 makes an independent copy in O(n). Every change during its `foreach` throws,
 including removals near the end and `clear()`/`clearAndKeepHead()`.

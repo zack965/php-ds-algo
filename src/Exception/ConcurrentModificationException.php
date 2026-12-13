@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Zack\PhpDsAlgo\Exception;
 
 use RuntimeException;

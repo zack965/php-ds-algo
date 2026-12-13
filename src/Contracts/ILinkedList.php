@@ -1,6 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Zack\PhpDsAlgo\Contracts;
+
+
 
 /**
  * A linked list of values, shared by SingleLinkedList, CircularLinkedList and
@@ -10,8 +14,11 @@ namespace Zack\PhpDsAlgo\Contracts;
  *   calls can be chained. map() and filter() return a new list and leave this
  *   one unchanged.
  * - Values, not nodes: no method returns a node.
- * - Values are compared with strict ===, so '1' does not match 1, a stored NAN
- *   is never found, and objects match only when they are the same instance.
+ * - Values are compared with GeneralArrayAlgorithms::equals(): strict ===,
+ *   except that NAN matches NAN. So '1' does not match 1, null does not match
+ *   0, a stored NAN can be found, removed and compared, and objects match only
+ *   when they are the same instance. Only a NAN stored directly as a value is
+ *   special: an array value holding NAN is compared with ===.
  * - Indexes are 0-based: 0 is the first value, getLength() - 1 the last.
  * - Errors are \InvalidArgumentException with a message from
  *   \Zack\PhpDsAlgo\Constants\ErrorMessages: LINKEDLIST_IS_EMPTY,
@@ -21,18 +28,26 @@ namespace Zack\PhpDsAlgo\Contracts;
  *   by foreach or inside a map()/filter()/reduce() callback. A change made
  *   there makes the iteration throw
  *   \Zack\PhpDsAlgo\Exception\ConcurrentModificationException at its next
- *   step; the change itself is kept. Callbacks detect every change; foreach
- *   does not detect some changes made near the end of the loop yet (see each
- *   class's getIterator()).
+ *   step; the change itself is kept. This holds at every step, for foreach
+ *   and for the callbacks alike.
  * - Compare two lists with equals(), not with == (PHP's operators compare the
- *   nodes and can fail with a fatal Error).
+ *   nodes and can fail with a fatal Error). Equality is by value and across
+ *   implementations: lists of different types holding the same values in the
+ *   same order are equal.
  */
 interface ILinkedList
 {
     /**
      * True when $other holds the same values in the same order, compared with
-     * ===. $other can be any ILinkedList, also of another list type; a list is
+     * === (NAN matches NAN). $other can be any ILinkedList, also of another list type; a list is
      * always equal to itself. Neither list is changed.
+     *
+     * Contract (decided): equality is by value only, across implementations.
+     * A SingleLinkedList, a CircularLinkedList and a DoublyLinkedList holding
+     * the same values in the same order are equal, because their internal
+     * links (previous, the circular tail) are never visible through the public
+     * API. The relation is symmetric. To also require the same type, use
+     * `$a::class === $b::class && $a->equals($b)`.
      */
     public function equals(ILinkedList $other): bool;
     // Meta
@@ -44,7 +59,6 @@ interface ILinkedList
      * True when the list holds no values (getLength() === 0).
      */
     public function isEmpty(): bool;
-
 
     // Iterator
     /**
@@ -124,15 +138,17 @@ interface ILinkedList
      */
     public function removeTail(): self;
     /**
-     * Removes every value. Changes this list.
+     * Removes every value. Changes this list. On an empty list it does nothing
+     * (no exception, not counted as a change).
      *
-     * @throws \InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is already empty
+     * @return $this the same list, now empty
      */
     public function clear(): self;
     /**
-     * Removes every value except the first. Changes this list.
+     * Removes every value except the first. Changes this list. On an empty
+     * list it does nothing (no exception, not counted as a change).
      *
-     * @throws \InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
+     * @return $this the same list, with at most its first value
      */
     public function clearAndKeepHead(): self;
 
@@ -157,18 +173,20 @@ interface ILinkedList
      */
     public function contains(mixed $value): bool;
     /**
-     * Returns the index of the first occurrence of $value.
+     * Returns the index (0-based) of the first occurrence of $value, or -1
+     * if $value is not in the list. Never throws for a missing value.
      *
-     * @throws \InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
-     *                                   NO_NODE_WITH_THIS_VALUE if $value is not in the list
+     * @return int the index, or -1 when not found
+     * @throws \InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
      */
     public function indexOf(mixed $value): int;
 
     // Transformations
     /**
-     * Reverses the order of the values. Changes this list.
+     * Reverses the order of the values. Changes this list. On an empty list it
+     * does nothing (no exception, not counted as a change).
      *
-     * @throws \InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
+     * @return $this the same list, reversed
      */
     public function reverse(): self;
     /**
