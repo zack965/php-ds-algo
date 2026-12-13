@@ -1,6 +1,7 @@
 <?php
 
 use Zack\PhpDsAlgo\Algorithmes\ArraySortAlgorythmes;
+use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList;
 
 require_once "vendor/autoload.php";
 
@@ -36,6 +37,17 @@ $data = [
 
     ],
 ];
+
+
+$list = SingleLinkedList::of([1, 2, 3]);
+
+foreach ($list as $v) {
+    echo $v;
+    if ($v === 3) {
+        $list->prepend(0);   // change made at the last value
+    }
+}
+
 /* $graph = new Graph();
 $graph->buildFromAdjencyList($data);
 $graph->display();

@@ -73,24 +73,6 @@ parameters:
 			path: src/DataStructure/Graph/Graph.php
 
 		-
-			message: '#^Instanceof between Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Doubly\\DoublyLinkedListNode and Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Doubly\\DoublyLinkedListNode will always evaluate to true\.$#'
-			identifier: instanceof.alwaysTrue
-			count: 1
-			path: src/DataStructure/LinkedList/Doubly/DoublyLinkedList.php
-
-		-
-			message: '#^PHPDoc tag @param for parameter \$values with type mixed is not subtype of native type array\.$#'
-			identifier: parameter.phpDocType
-			count: 1
-			path: src/DataStructure/LinkedList/Doubly/DoublyLinkedList.php
-
-		-
-			message: '#^PHPDoc tag @param for parameter \$values with type mixed is not subtype of native type iterable\.$#'
-			identifier: parameter.phpDocType
-			count: 1
-			path: src/DataStructure/LinkedList/Doubly/DoublyLinkedList.php
-
-		-
 			message: '#^Strict comparison using \!\=\= between Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Single\\SingleLinkedListNode and null will always evaluate to true\.$#'
 			identifier: notIdentical.alwaysTrue
 			count: 1
@@ -222,11 +204,6 @@ parameters:
 			count: 1
 			path: tests/Unit/DataStructure/HashTabe/HashSetTest.php
 
-		-
-			message: '#^Parameter \#1 \$nodes of static method Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Doubly\\DoublyLinkedList\:\:fromNodes\(\) expects array\<Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Doubly\\DoublyLinkedListNode\>, array\<int, string\|Zack\\PhpDsAlgo\\DataStructure\\LinkedList\\Doubly\\DoublyLinkedListNode\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: tests/Unit/DataStructure/LinkedList/Doubly/DoublyLinkedListTest.php
 
 		-
 			message: '#^Parameter \#1 \$value of method Zack\\PhpDsAlgo\\DataStructure\\Set\\Set\<int\>\:\:add\(\) expects int, string given\.$#'

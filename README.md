@@ -125,7 +125,7 @@ $list->insertAfter(3, 8);    // [1, 99, 2, 7, 3, 8, 4] — insert 8 just after t
 $list = SingleLinkedList::of([2, 3])->prepend(1)->append(4); // [1, 2, 3, 4]
 ```
 
-`insertBefore()`/`insertAfter()` (renamed from `insertBeforeNode()`/`insertAfterNode()`) locate the target by value (via `indexOf()`, strict `===` comparison) and throw `InvalidArgumentException` (`ErrorMessages::NO_NODE_WITH_THIS_VALUE`) if it isn't found. Inserting before the head or after the tail both work.
+`insertBefore()`/`insertAfter()` (renamed from `insertBeforeNode()`/`insertAfterNode()`) locate the target by value (via `indexOf()`, strict `===` comparison) and throw `InvalidArgumentException`: `ErrorMessages::LINKEDLIST_IS_EMPTY` on an empty list, `ErrorMessages::NO_NODE_WITH_THIS_VALUE` if the target isn't found. Inserting before the head or after the tail both work.
 
 #### Removal (changes the list, returns `$this`)
 
@@ -146,6 +146,7 @@ $list->getTail();      // last value, throws if the list is empty
 $list->contains(2);    // true / false (also false on an empty list)
 $list->indexOf(2);     // index of the first match, throws if not found or the list is empty
 $list->getLength();    // int
+$list->isEmpty();      // true when getLength() === 0
 $list->equals($other); // true if $other (any ILinkedList) holds the same values in the same order
 ```
 
@@ -196,7 +197,7 @@ $list->reduce(function ($carry, $value) use ($list) {
 }, 0);
 ```
 
-Not enforced yet in `foreach` (bugs; the rule still applies): in `SingleLinkedList`/`DoublyLinkedList`, any change made while the **last** value is being visited is not detected (the loop just ends). In `CircularLinkedList`, removals and `reverse()` at the last value, removals at the second-to-last value, and `clear()`/`clearAndKeepHead()` at any value end the loop silently; changes that make the list longer are always detected.
+`foreach` enforces the rule at every step in all three lists: a change made while the **last** value is being visited (or a `clear()` in a `CircularLinkedList`) throws too, instead of ending the loop quietly.
 
 #### Copying
 
@@ -1224,7 +1225,7 @@ AlgorythmesGlobalHelpers::swapValuesOfArray($nums, 0, 2); // by reference; $nums
 | `RuntimeException` (SPL) | `MinHeap`/`MaxHeap` (`AbstractBinaryHeap::peek()`/`extract()`) on an empty heap; `PriorityQueue::peek()`/`extract()` on an empty queue (delegates straight to its internal `MaxHeap`/`MinHeap`, whichever `PriorityQueueTypeEnum` was passed to the constructor) | The only structures in this library that throw `RuntimeException` for an empty-container error instead of `InvalidArgumentException` — worth remembering if you're catching by exception type |
 | `RuntimeException` (SPL) | `DijkstraAlgorithm::calculateDistances()` (unknown source node, or a non-numeric/unweighted edge weight hit mid-relaxation); `DijkstraAlgorithm::findShortestPath()` (unknown target node) | See [Shortest Path — DijkstraAlgorithm](#shortest-path--dijkstraalgorithm) |
 | `RuntimeException` (SPL) | `TopologicalSort::run()` on an undirected graph, or on a graph containing a cycle (self-loops included) | See [Topological Sort — TopologicalSort](#topological-sort--topologicalsort) |
-| `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (extends `RuntimeException`) | `foreach` over a `SingleLinkedList`/`CircularLinkedList`/`DoublyLinkedList` when the list was changed inside the loop | Message `"The list was structurally modified during iteration."`; see [Iteration](#iteration) |
+| `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (extends `RuntimeException`) | `foreach` over a `SingleLinkedList`/`CircularLinkedList`/`DoublyLinkedList`, or a `map()`/`filter()`/`reduce()` callback, when the list was changed during that iteration | Message `"The list was structurally modified during iteration."`; see [Iteration](#iteration) |
 | `Zack\PhpDsAlgo\Exception\NotFoundException` | `GraphBreadthFirstTraversal::traverse()`, `GraphDepthFirstTraversal::traverse()` | Built via `NotFoundException::nodeNotFound($value)` |
 | `Zack\PhpDsAlgo\Exception\DuplicateNodeException` | `Graph::addNode()` on a duplicate | Built via `DuplicateNodeException::nodeDuplicate($value)` |
 | `Zack\PhpDsAlgo\Exception\EdgeNotFoundException` | `Graph::getEdge()` on a missing edge | Built via `EdgeNotFoundException::edgeNotFound($source, $destination)` |
@@ -1251,7 +1252,7 @@ A few behaviors worth knowing before you rely on them — none of these are "wro
 - **`BinaryTree`/`BinarySearchTree` are mutable, like the linked lists above.** `insert()`/`remove()`/`balance()` change nodes in place and return `$this` for chaining, matching `ArrayStack`/`Queue`/the heaps. See [BinaryTree & BinarySearchTree](#binarytree--binarysearchtree) above.
 - **`AbstractTree::getIterator()` is in-order (left, node, right); `levelOrder()`/`toArray()` are breadth-first.** `foreach ($tree as $value)` and `$tree->toArray()` visit nodes in a genuinely different order on any tree with more than one level — don't assume they agree.
 - **`GraphEdge::getWeight()` returns `null` for an unweighted edge** — `int|float|null`, not `int|float`. Always null-check (or use `Graph::isWeighted()`) before doing arithmetic on it.
-- **A handful of defensive null/false guards are unreachable in practice.** `Graph::removeNode()`, and `insert()`/`removeAt()`/`get()` on the linked lists, each have a redundant guard clause that's already preceded by an equivalent bounds check earlier in the same method — under the classes' normal invariants they can never actually trigger. Harmless, just dead code.
+- **A defensive guard is unreachable in practice.** `Graph::removeNode()` has a redundant guard clause that's already preceded by an equivalent bounds check earlier in the same method — under the class's normal invariants it can never trigger. Harmless, just dead code.
 - **`ArraySearchAlogorthme::interpolationSearchRecursive()` computes its estimated position with float division** and uses the (possibly fractional) result both as an array index and as a recursive `int` argument — PHP emits an implicit float-to-int-conversion deprecation notice in that case. It still returns the correct result; it's just noisy.
 - **`Graph::getAdjencyMetrix()` and `Graph::printAdjacencyMatrix()` spell "adjacency"/"matrix" inconsistently** — the getter matches the existing `getAdjency()` typo (`Adjency`, `Metrix`), while the printer spells both correctly. Same method pair, two different spellings; match whichever one you're calling.
 - **`HashMap::get()` returns `null` both for a missing key and for a key whose value genuinely is `null`.** The two cases are indistinguishable from `get()`'s return value alone — call `hasKey()` first if that distinction matters.

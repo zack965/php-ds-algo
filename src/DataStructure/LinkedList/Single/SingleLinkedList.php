@@ -31,17 +31,36 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     }
 
     // Getters and Setters
+    /**
+     * Number of values in the list. O(1).
+     */
     public function getLength(): int
     {
         return $this->length;
     }
 
+    /**
+     * Alias of fromNodes().
+     *
+     * @param array<mixed> $nodes each must be a SingleLinkedListNode
+     * @throws InvalidArgumentException LINKEDLIST_INVALID_NODE if an element is not a SingleLinkedListNode
+     */
     public static function ofObjects(array $nodes): self
     {
         return self::fromNodes($nodes);
     }
 
 
+    /**
+     * Yields the values (not the nodes), head to tail, keyed 0, 1, 2, …
+     *
+     * Fail-fast: if the list is changed during the loop, the next step throws
+     * ConcurrentModificationException; the change itself is kept. This holds
+     * at every step, including a change made while the last value is visited.
+     *
+     * @return \Traversable<int, mixed>
+     * @throws \Zack\PhpDsAlgo\Exception\ConcurrentModificationException if the list is changed during the loop
+     */
     public function getIterator(): \Traversable
     {
         $expectedModCount = $this->modCount;
@@ -54,16 +73,35 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
                 );
             }
             $next = $current->getNext();
-            yield $current->getValue(); // or yield $current->getValue();
+            yield $current->getValue();
+            if ($expectedModCount !== $this->modCount) {
+                throw new ConcurrentModificationException(
+                    'The list was structurally modified during iteration.'
+                );
+            }
             $current = $next;
         }
     }
+    /**
+     * Creates an empty list.
+     */
     public static function empty(): self
     {
         return new self();
     }
 
     // methods of creation
+    /**
+     * Builds a new list from the values of the given nodes, in array order.
+     *
+     * Only the values are copied, into new nodes: links the given nodes already
+     * have are ignored, the given nodes are never changed, the keys don't
+     * matter and the same node may appear more than once. An empty array
+     * gives an empty list.
+     *
+     * @param array<mixed> $nodes each must be a SingleLinkedListNode
+     * @throws InvalidArgumentException LINKEDLIST_INVALID_NODE if an element is not a SingleLinkedListNode
+     */
     public static function fromNodes(array $nodes): self
     {
         if ($nodes === []) {
@@ -90,6 +128,13 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return new self($head, count($clonedNodes));
     }
+    /**
+     * Builds a new list from the values of $values, in order.
+     *
+     * @param array<mixed> $values must be a list (keys 0, 1, 2, …)
+     * @throws InvalidArgumentException LINKEDLIST_VALUES_NOT_A_LIST if $values is not a
+     *                                  list (its keys are not exactly 0, 1, 2, …)
+     */
     public static function of(array $values): self
     {
         if (!array_is_list($values)) {
@@ -113,6 +158,15 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return new self($head, count($values));
     }
+    /**
+     * Builds a new list from any iterable (array, generator, iterator, another
+     * list), read once, in order. An array must be a list; the keys of other
+     * iterables are ignored.
+     *
+     * @param iterable<mixed> $values
+     * @throws InvalidArgumentException LINKEDLIST_VALUES_NOT_A_LIST if $values is an
+     *                                  array that is not a list
+     */
     public static function fromIterable(iterable $values): self
     {
         if (is_array($values) && !array_is_list($values)) {
@@ -141,9 +195,11 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     }
     // methods of insertions    
     /**
-     * Insert $value immediately before the first node holding $target.
+     * Inserts $value immediately before the first occurrence of $target
+     * (compared with ===). Changes this list. O(n).
      *
-     * @throws InvalidArgumentException if $target is not found
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
+     *                                  NO_NODE_WITH_THIS_VALUE if $target is not in the list
      */
     public function insertBefore(mixed $target, mixed $value): self
     {
@@ -151,9 +207,11 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return $this->insert($value, $index);
     }
     /**
-     * Insert $value immediately after the first node holding $target.
+     * Inserts $value immediately after the first occurrence of $target
+     * (compared with ===). Changes this list. O(n).
      *
-     * @throws InvalidArgumentException if $target is not found
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
+     *                                  NO_NODE_WITH_THIS_VALUE if $target is not in the list
      */
     public function insertAfter(mixed $target, mixed $value): self
     {
@@ -162,7 +220,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     }
 
     /**
-     * Adds $value before the current head. Changes this list. O(1).
+     * Adds $value before the head. Changes this list. O(1).
      */
     public function prepend(mixed $value): self
     {
@@ -173,7 +231,7 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return $this;
     }
     /**
-     * Adds $value after the current tail. Changes this list. O(n).
+     * Adds $value after the tail. Changes this list. O(n): walks to the tail.
      */
     public function append(mixed $value): self
     {
@@ -194,10 +252,11 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return $this;
     }
     /**
-     * Inserts $value at $index (0-based; $index === getLength() appends).
-     * Changes this list.
+     * Inserts $value at $index, from 0 to getLength(): 0 prepends and
+     * getLength() appends (on an empty list only 0 is valid). Changes this
+     * list. O(n).
      *
-     * @throws InvalidArgumentException if $index is out of bounds
+     * @throws InvalidArgumentException INDEX_OUT_OF_BOUND if $index < 0 or $index > getLength()
      */
     public function insert(mixed $value, int $index): self
     {
@@ -222,9 +281,11 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     }
     // methods of removal
     /**
-     * Removes the first node holding $value. Changes this list.
+     * Removes the first occurrence of $value (compared with ===). Changes this
+     * list. O(n).
      *
-     * @throws InvalidArgumentException if the list is empty or no node holds $value
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
+     *                                  NO_NODE_WITH_THIS_VALUE if $value is not in the list
      */
     public function removeByValue(mixed $value): self
     {
@@ -252,9 +313,10 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         throw new InvalidArgumentException(ErrorMessages::NO_NODE_WITH_THIS_VALUE);
     }
     /**
-     * Removes every node. Changes this list.
+     * Removes every value. The removed nodes are unlinked one by one. Changes
+     * this list. O(n).
      *
-     * @throws InvalidArgumentException if the list is already empty
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is already empty
      */
     public function clear(): self
     {
@@ -269,9 +331,10 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return $this;
     }
     /**
-     * Removes every node except the head. Changes this list.
+     * Removes every value except the first. The removed nodes are
+     * unlinked one by one. Changes this list. O(n).
      *
-     * @throws InvalidArgumentException if the list is empty
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
      */
     public function clearAndKeepHead(): self
     {
@@ -287,6 +350,10 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return $this;
     }
 
+    /**
+     * Sets `next` to null on every node from $nodeStart on, one
+     * node at a time. Does nothing for null.
+     */
     private function cleanupNodes(?SingleLinkedListNode $nodeStart): void
     {
         if ($nodeStart == null) {
@@ -299,15 +366,21 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
             $current = $nextNode;
         }
     }
+    /**
+     * Unlinks the nodes one by one when the list is freed, so PHP never has
+     * to free a long chain of nodes recursively.
+     */
     public function __destruct()
     {
         self::cleanupNodes($this->head);
     }
     // index start from 0
     /**
-     * Removes the node at $index (0-based). Changes this list.
+     * Removes the value at $index, from 0 to getLength() - 1. Changes this
+     * list. O(n).
      *
-     * @throws InvalidArgumentException if $index is out of bounds
+     * @throws InvalidArgumentException INDEX_OUT_OF_BOUND if $index is out of range
+     *                                  (also on an empty list)
      */
     public function removeAt(int $index): self
     {
@@ -332,9 +405,9 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return $this;
     }
     /**
-     * Removes the head. Changes this list. O(1).
+     * Removes the first value. Changes this list. O(1).
      *
-     * @throws InvalidArgumentException if the list is empty
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
      */
     public function removeHead(): self
     {
@@ -350,9 +423,9 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         return $this;
     }
     /**
-     * Removes the tail. Changes this list. O(n).
+     * Removes the last value. Changes this list. O(n): walks to the node before the tail.
      *
-     * @throws InvalidArgumentException if the list is empty
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
      */
     public function removeTail(): self
     {
@@ -382,19 +455,11 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
 
     /**
-     * Returns the value stored at $index (0-based), not the node.
+     * Returns the value at $index, from 0 to getLength() - 1 (not the node; null
+     * if null was stored). O(n).
      *
-     * Before this change get() returned the node (SingleLinkedListNode /
-     * DoublyLinkedListNode); callers that did `get($i)->getValue()` now call
-     * `get($i)`. Returning the value keeps the list's links out of reach of
-     * callers. O(n).
-     *
-     * @param int $index 0-based position, from 0 to getLength() - 1
-     *
-     * @return mixed The value at $index (can be null if null was stored).
-     *
-     * @throws InvalidArgumentException With ErrorMessages::INDEX_OUT_OF_BOUND if
-     *                                  $index is out of range (also on an empty list)
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
+     *                                  INDEX_OUT_OF_BOUND if $index is out of range
      */
     public function get(int $index): mixed
     {
@@ -414,6 +479,11 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return $current->getValue();
     }
+    /**
+     * Returns the last value (not the node). O(n): walks to the tail.
+     *
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
+     */
     public function getTail(): mixed
     {
         if ($this->head === null) {
@@ -425,6 +495,10 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         }
         return $current->getValue();
     }
+    /**
+     * True when the list holds $value (compared with ===); false otherwise,
+     * also on an empty list. Never throws. O(n).
+     */
     public function contains(mixed $value): bool
     {
         if ($this->head === null) {
@@ -439,6 +513,13 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         }
         return false;
     }
+    /**
+     * Returns the index (0-based) of the first occurrence of $value (compared
+     * with ===). O(n).
+     *
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty,
+     *                                  NO_NODE_WITH_THIS_VALUE if $value is not in the list
+     */
     public function indexOf(mixed $value): int
     {
         if ($this->head === null) {
@@ -460,9 +541,9 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     // Transformations
     // two pointer solution
     /**
-     * Reverses the list in place (two pointers). Changes this list.
+     * Reverses the order of the values in place (two pointers). Changes this list. O(n).
      *
-     * @throws InvalidArgumentException if the list is empty
+     * @throws InvalidArgumentException LINKEDLIST_IS_EMPTY if the list is empty
      */
     public function reverse(): self
     {
@@ -483,6 +564,12 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return $this;
     }
+    /**
+     * Returns the values (not the nodes), head to tail, as a new array:
+     * changing the array doesn't change the list. An empty list gives [].
+     *
+     * @return list<mixed>
+     */
     public function toArray(): array
     {
         if (is_null($this->head)) {
@@ -499,6 +586,14 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
     }
 
     // Functional methodes
+    /**
+     * Returns a new list with $fn($value) for every value, head to tail. This
+     * list is not changed; an empty list gives an empty list.
+     *
+     * @param callable(mixed): mixed $fn
+     * @throws \Zack\PhpDsAlgo\Exception\ConcurrentModificationException if $fn changes this list
+     *         (thrown right after that call; the change is kept)
+     */
     public function map(callable $fn): self
     {
         if ($this->head === null) {
@@ -522,6 +617,14 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return self::of($values);
     }
+    /**
+     * Returns a new list with the values for which $fn($value) is truthy, in
+     * order. This list is not changed; an empty list gives an empty list.
+     *
+     * @param callable(mixed): mixed $fn
+     * @throws \Zack\PhpDsAlgo\Exception\ConcurrentModificationException if $fn changes this list
+     *         (thrown right after that call; the change is kept)
+     */
     public function filter(callable $fn): self
     {
         if ($this->head === null) {
@@ -549,6 +652,14 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return self::of($values);
     }
+    /**
+     * Folds the values head to tail: $carry = $fn($carry, $value), starting
+     * from $initial. Returns $initial for an empty list.
+     *
+     * @param callable(mixed, mixed): mixed $fn called as $fn($carry, $value)
+     * @throws \Zack\PhpDsAlgo\Exception\ConcurrentModificationException if $fn changes this list
+     *         (thrown right after that call; the change is kept)
+     */
     public function reduce(callable $fn, mixed $initial = null): mixed
     {
         $carry = $initial;
@@ -568,6 +679,13 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
 
         return $carry;
     }
+    /**
+     * `clone $list` makes an independent copy: new nodes holding the same
+     * values (objects stored in the list are shared, not cloned). Changing one
+     * list never changes the other. The copy starts with no recorded changes,
+     * so it can be cloned and changed even inside a foreach over the original.
+     * O(n²) for now: the copy is built with append(), which walks to the tail.
+     */
     public function __clone()
     {
         $current = $this->head;
@@ -580,6 +698,14 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
         // A copy is a new list: the append() calls above must not count as changes.
         $this->modCount = 0;
     }
+    /**
+     * True when $other holds the same values in the same order, compared with
+     * ===. $other can be any ILinkedList, also of another list type; the same
+     * instance is always equal to itself. Neither list is changed. O(n).
+     *
+     * Compare lists with this method, not with == (PHP's operators compare the
+     * nodes and can fail with a fatal Error).
+     */
     public function equals(ILinkedList $other): bool
     {
         if ($this === $other) {
@@ -589,5 +715,12 @@ class SingleLinkedList implements IteratorAggregate, ILinkedList
             return false;
         }
         return $this->toArray() === $other->toArray();
+    }
+    /**
+     * True when the list holds no values (getLength() === 0). O(1).
+     */
+    public function isEmpty(): bool
+    {
+        return $this->getLength() === 0;
     }
 }

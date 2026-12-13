@@ -68,7 +68,7 @@ The API matches [`SingleLinkedList`](01-single-linked-list.md):
 - **Removal:** `removeHead`, `removeTail`, `removeAt`, `removeByValue`,
   `clear`, `clearAndKeepHead`
 - **Access:** `get` and `getTail` (values, not nodes), `contains`
-  (`true`/`false`, strict `===`), `indexOf`, `getLength`
+  (`true`/`false`, strict `===`), `indexOf`, `getLength`, `isEmpty`
 - **Comparing:** `equals($other)` — same values in the same order, strict
   `===`, any list type. Never use `==` on two lists: it ends in a fatal
   `Error` ("Nesting level too deep") because of the `previous` links.
@@ -76,7 +76,8 @@ The API matches [`SingleLinkedList`](01-single-linked-list.md):
   (values; `toArrayValues` was removed)
 - **Iteration:** `foreach` over values, head to tail, keyed `0, 1, 2, …`
   (`IteratorAggregate`; it used to yield nodes). Fail-fast: changing the list
-  inside the loop throws `ConcurrentModificationException`.
+  inside the loop throws `ConcurrentModificationException`, at every step
+  (including while the last value is visited).
 - **Copying:** `clone $list` makes an independent copy (new nodes).
 - **Freeing:** `clear()`, `clearAndKeepHead()` and the destructor unlink the
   nodes (both `next` and `previous`) one at a time.

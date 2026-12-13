@@ -1202,6 +1202,79 @@ class SingleLinkedListTest extends TestCase
         $this->assertListStructure($list, $expectedAfter, 'the change itself is kept');
     }
 
+    /**
+     * Every method that changes the list, called inside foreach at every
+     * position of [1, 2, 3] (first, middle and last value). Each one must
+     * make the loop throw at its next step, including a change made while the
+     * last value is visited, where the loop has no next value left.
+     *
+     * @return array<string, array{callable(SingleLinkedList, int): mixed, int}>
+     */
+    public static function changeAtEveryPositionDuringForeachProvider(): array
+    {
+        $changes = [
+            'prepend' => fn (SingleLinkedList $l, int $at) => $l->prepend(0),
+            'append' => fn (SingleLinkedList $l, int $at) => $l->append(9),
+            'insert at 0' => fn (SingleLinkedList $l, int $at) => $l->insert(0, 0),
+            'insert at the end' => fn (SingleLinkedList $l, int $at) => $l->insert(9, $l->getLength()),
+            'insertBefore the current value' => fn (SingleLinkedList $l, int $at) => $l->insertBefore($at, 9),
+            'insertAfter the current value' => fn (SingleLinkedList $l, int $at) => $l->insertAfter($at, 9),
+            'removeByValue (the current value)' => fn (SingleLinkedList $l, int $at) => $l->removeByValue($at),
+            'removeAt 0' => fn (SingleLinkedList $l, int $at) => $l->removeAt(0),
+            'removeAt (the current index)' => fn (SingleLinkedList $l, int $at) => $l->removeAt($at - 1),
+            'removeHead' => fn (SingleLinkedList $l, int $at) => $l->removeHead(),
+            'removeTail' => fn (SingleLinkedList $l, int $at) => $l->removeTail(),
+            'clear' => fn (SingleLinkedList $l, int $at) => $l->clear(),
+            'clearAndKeepHead' => fn (SingleLinkedList $l, int $at) => $l->clearAndKeepHead(),
+            'reverse' => fn (SingleLinkedList $l, int $at) => $l->reverse(),
+        ];
+        $positions = [1 => 'first', 2 => 'middle', 3 => 'last'];
+
+        $cases = [];
+        foreach ($changes as $name => $change) {
+            foreach ($positions as $at => $where) {
+                $cases["$name at the $where value"] = [$change, $at];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('changeAtEveryPositionDuringForeachProvider')]
+    public function testChangingTheListAtAnyPositionDuringForeachThrows(callable $change, int $at): void
+    {
+        $expectedAfter = SingleLinkedList::of([1, 2, 3]);
+        $change($expectedAfter, $at);
+
+        $list = SingleLinkedList::of([1, 2, 3]);
+        $seen = [];
+
+        try {
+            foreach ($list as $value) {
+                $seen[] = $value;
+                if (count($seen) === $at) {
+                    $change($list, $at);
+                }
+            }
+            $this->fail('Expected a ConcurrentModificationException');
+        } catch (ConcurrentModificationException $e) {
+            $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
+        }
+
+        $this->assertSame(array_slice([1, 2, 3], 0, $at), $seen, 'the loop stops right after the change');
+        $this->assertSame($expectedAfter->toArray(), $list->toArray(), 'the change itself is kept');
+    }
+
+    public function testChangingASingleValueListDuringForeachThrows(): void
+    {
+        $list = SingleLinkedList::of([1]);
+
+        $this->expectException(ConcurrentModificationException::class);
+        foreach ($list as $value) {
+            $list->removeHead();
+        }
+    }
+
     public function testConcurrentModificationExceptionIsARuntimeException(): void
     {
         $list = SingleLinkedList::of([1, 2]);
@@ -1344,6 +1417,21 @@ class SingleLinkedListTest extends TestCase
         $this->assertListStructure($copy, [1]);
     }
 
+    public function testACloneStartsWithAFreshChangeCounter(): void
+    {
+        $original = SingleLinkedList::of([1, 2]);
+        $original->append(3)->removeHead()->append(4);   // the original's counter is 3
+        $copy = clone $original;
+        $modCount = new \ReflectionProperty($copy, 'modCount');
+
+        $this->assertSame(0, $modCount->getValue($copy), 'a copy is a new list: building it is not a change');
+
+        $copy->append(5);
+
+        $this->assertSame(1, $modCount->getValue($copy), 'one change on the copy counts once');
+        $this->assertSame(3, $modCount->getValue($original), 'the original keeps its own counter');
+    }
+
     public function testCloneKeepsValuesAndObjectIdentity(): void
     {
         $object = new \stdClass();
@@ -1475,6 +1563,38 @@ class SingleLinkedListTest extends TestCase
         } catch (ConcurrentModificationException $e) {
             $this->assertSame('The list was structurally modified during iteration.', $e->getMessage());
         }
+    }
+
+    // isEmpty()
+
+    /**
+     * @return array<string, array{callable(): SingleLinkedList, bool}>
+     */
+    public static function isEmptyProvider(): array
+    {
+        return [
+            'empty()' => [fn () => SingleLinkedList::empty(), true],
+            'of([])' => [fn () => SingleLinkedList::of([]), true],
+            'fromIterable() of an empty generator' => [fn () => SingleLinkedList::fromIterable((fn () => yield from [])()), true],
+            'one value' => [fn () => SingleLinkedList::of([1]), false],
+            'a stored null' => [fn () => SingleLinkedList::of([null]), false],
+            'several values' => [fn () => SingleLinkedList::of([1, 2, 3]), false],
+            'after append() on an empty list' => [fn () => SingleLinkedList::empty()->append(1), false],
+            'after removing the only value' => [fn () => SingleLinkedList::of([1])->removeHead(), true],
+            'after removeTail() on one value' => [fn () => SingleLinkedList::of([1])->removeTail(), true],
+            'after clear()' => [fn () => SingleLinkedList::of([1, 2])->clear(), true],
+            'after clearAndKeepHead()' => [fn () => SingleLinkedList::of([1, 2])->clearAndKeepHead(), false],
+            'a filter() that keeps nothing' => [fn () => SingleLinkedList::of([1, 2])->filter(fn () => false), true],
+        ];
+    }
+
+    #[DataProvider('isEmptyProvider')]
+    public function testIsEmpty(callable $build, bool $expected): void
+    {
+        $list = $build();
+
+        $this->assertSame($expected, $list->isEmpty());
+        $this->assertSame($list->getLength() === 0, $list->isEmpty(), 'isEmpty() agrees with getLength()');
     }
 
     // equals()

@@ -95,6 +95,7 @@ $list->getTail();        // the last value
 $list->contains($value); // true or false
 $list->indexOf($value);  // position of the first match, or throws
 $list->getLength();
+$list->isEmpty();        // true when the list has no values
 ```
 
 `get()`, `getTail()` and `toArray()` return **values**. They used to return
@@ -142,8 +143,8 @@ This turns "the loop silently skipped or repeated values" into a clear error.
 To remove values while walking, collect them first, or use `filter()` to build
 a new list. The rule is the same for `map()`/`filter()`/`reduce()`: changing
 the list from inside their callbacks throws `ConcurrentModificationException`
-right after that callback. (Not detected yet: a change in `foreach` while the
-last value is visited.)
+right after that callback. This holds at every step, including a change made
+while the last value is visited.
 
 ### Copying
 `clone $list` copies the chain into new nodes, so the copy and the original
@@ -168,8 +169,9 @@ Invalid operations throw `InvalidArgumentException` with a message from
 `ErrorMessages`: `LINKEDLIST_IS_EMPTY`, `INDEX_OUT_OF_BOUND`,
 `NO_NODE_WITH_THIS_VALUE`, `LINKEDLIST_VALUES_NOT_A_LIST` or
 `LINKEDLIST_INVALID_NODE`. Your code gets a clear error instead of a silent
-`null`. Changing a list during its own `foreach` throws
-`ConcurrentModificationException` (above).
+`null`. Changing a list during its own `foreach`, or inside a `map()`/
+`filter()`/`reduce()` callback, throws `ConcurrentModificationException`
+(above).
 
 ## Complexity
 
@@ -209,9 +211,8 @@ each element exactly once (they count `length` steps instead of waiting for a
 
 It compares values with strict `===`, and its `foreach` and its
 `map()`/`filter()`/`reduce()` callbacks are fail-fast, like `SingleLinkedList`. `clone`
-makes an independent copy in O(n). One known gap: `clear()`/
-`clearAndKeepHead()` inside its `foreach` end the loop silently instead of
-throwing.
+makes an independent copy in O(n). Every change during its `foreach` throws,
+including removals near the end and `clear()`/`clearAndKeepHead()`.
 
 Circular lists are a natural fit for **round-robin** and **cyclic** problems.
 Examples include rotating turns between players, scheduling tasks in a

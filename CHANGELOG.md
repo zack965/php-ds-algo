@@ -45,9 +45,7 @@ release by release, newest first. Format loosely follows
     `Zack\PhpDsAlgo\Exception\ConcurrentModificationException` (extends `RuntimeException`)
     at the next step. `map()`/`filter()`/`reduce()` check after each callback too (all three
     lists). Rule: a list must not be changed during any iteration (`foreach` or a
-    `map()`/`filter()`/`reduce()` callback). Not detected yet in `foreach`: a change on the last
-    step; in a `CircularLinkedList` loop, removals at the second-to-last step and
-    `clear()`/`clearAndKeepHead()`.
+    `map()`/`filter()`/`reduce()` callback), enforced at every step.
   - `ILinkedList` gains `equals(ILinkedList $other): bool` (implementers must add it).
   - `fromNodes()`/`ofObjects()` error message comes from the new
     `ErrorMessages::LINKEDLIST_INVALID_NODE` and names the full node class
@@ -78,6 +76,13 @@ release by release, newest first. Format loosely follows
   with `Error: Call to a member function getValue() on null`, and in all three a callback that
   appended made the call never return (`SingleLinkedList`/`DoublyLinkedList` also silently
   stopped early when the visited value was removed).
+- Fixed: `foreach` over a linked list let some changes through without an exception (the loop
+  just ended, so the caller could believe every value was visited): in `SingleLinkedList`/
+  `DoublyLinkedList` any change made at the last value; in `CircularLinkedList` removals and
+  `reverse()` at the last value, removals at the second-to-last value, and
+  `clear()`/`clearAndKeepHead()` anywhere. `getIterator()` now checks again right after each
+  `yield`, so every change throws `ConcurrentModificationException`. Tested with every changing
+  method at every position of each list.
 - Known: `unserialize()` of a linked list with 4,096+ values throws an uncaught `Error` from the
   new destructor (it returned `false` before); `serialize()` fails from about 6,200 values; see
   `stablize/DS/stabilizeLinkedList.md` §1.
@@ -86,6 +91,11 @@ release by release, newest first. Format loosely follows
   pre-linked nodes, a cycle for the same node twice, a doubly head with a `previous`) and
   changing them on later `append()`s. They now copy the values into new nodes, like
   `CircularLinkedList::fromNodes()`.
+
+- Added: `isEmpty(): bool` on the three linked lists and in `ILinkedList` (classes implementing
+  `ILinkedList` must add it).
+- Changed: `DoublyLinkedList::__clone()` resets the copy's change counter, like the other two
+  lists (no visible effect).
 
 ## [v0.5.0] — 2026-09-12
 
