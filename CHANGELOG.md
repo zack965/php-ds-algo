@@ -7,6 +7,22 @@ release by release, newest first. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- `HashTableNode` (`src/DataStructure/HashTabe/`) — holds a stored value and an optional
+  original index.
+- `HashTable::insert()` and `IHashTable::insert()` take an optional `?int $originalIndex`
+  (other implementations of `IHashTable` must add the parameter).
+- Static `ArraySearchAlogorthme::hashingSearch(array $data, mixed $target): int|false` — builds a
+  `HashTable` from a list and returns the index of the first occurrence of the target. Throws
+  `InvalidArgumentException` (`ErrorMessages::HASHING_SEARCH_NOT_A_LIST`) if the input is not
+  a list.
+
+### Changed
+
+- `HashTable` stores `HashTableNode` entries instead of raw values.
+- `HashTable::getValuePosition()` also returns `originalIndex` (`null` if none was given).
+
 ## [v0.6.0] — 2026-12-13
 
 ### Added

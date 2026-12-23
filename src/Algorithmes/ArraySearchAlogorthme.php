@@ -3,6 +3,9 @@
 
 namespace Zack\PhpDsAlgo\Algorithmes;
 
+use Zack\PhpDsAlgo\Constants\ErrorMessages;
+use InvalidArgumentException;
+use Zack\PhpDsAlgo\DataStructure\HashTabe\HashTable;
 use Zack\PhpDsAlgo\Helpers\Algorythmes\AlgorythmesGlobalHelpers;
 
 class ArraySearchAlogorthme
@@ -287,5 +290,44 @@ class ArraySearchAlogorthme
             "f2" => $fibMm1,
             "f3" => $fibMm2
         ];
+    }
+
+    /**
+     * Finds a value in an unsorted list by way of a hash table.
+     *
+     * Every element is inserted into a {@see HashTable} together with its
+     * index, then the target is looked up in it. The table has at least
+     * twice as many buckets as there are elements, so it never resizes
+     * while being filled. It is rebuilt on every call: O(n) time on average
+     * and O(n) extra space. The input array is not modified.
+     *
+     * Values are compared with `===`: `1`, `'1'` and `true` differ, objects
+     * match only the same instance, and `NAN` is never found.
+     *
+     * @param array<mixed> $data A list (keys `0..n-1`) of hashable values, in
+     *  any order.
+     * @param mixed $target The value to look for.
+     *
+     * @return int|false Index of the first occurrence, or false if the target
+     *  is not found. Test with `=== false`, since `0` is a valid index.
+     *
+     * @throws InvalidArgumentException If `$data` is not a list, or if an
+     *  element or the target cannot be hashed (such as a closure or resource).
+     */
+    public static function hashingSearch(array $data, mixed $target): int|false
+    {
+        if (!array_is_list($data)) {
+            throw new InvalidArgumentException(ErrorMessages::HASHING_SEARCH_NOT_A_LIST);
+        }
+        $arrayLength = count($data);
+        $hashTable = new HashTable(max(10, 2 * $arrayLength));
+        for ($i = 0; $i < $arrayLength; $i++) {
+            $value = $data[$i];
+            $hashTable->insert($value, $i);
+        }
+        $results = $hashTable->getValuePosition($target);
+        return $results === false || $results['originalIndex'] === null
+            ? false
+            : $results['originalIndex'];
     }
 }

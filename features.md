@@ -162,17 +162,27 @@ interface IGraph
  */
 interface IHashTable extends IteratorAggregate, Countable
 {
-    /** @param T $value */
-    public function insert(mixed $value): void;
+    /** @param T $value, @param int|null $originalIndex */
+    public function insert(mixed $value, ?int $originalIndex = null): void;
     /** @param T $value */
     public function delete(mixed $value): bool;
     /** @param T $value */
     public function hasValue(mixed $value): bool;
+    /** @param T $oldValue, @param T $newValue */
+    public function update(mixed $oldValue, mixed $newValue): bool;
+    /** @param T $value, @return array{bucketIndex: int, itemIndex: int, originalIndex: int|null}|false */
+    public function getValuePosition(mixed $value): bool|array;
+    /** @param T $value, @return T|null */
+    public function getValue(mixed $value): mixed;
     /** @return list<T> */
     public function getAllValues(): array;
     public function getSize(): int;
+    public function getCapacity(): int;
+    public function getLoadFactor(): float;
     public function isEmpty(): bool;
     public function clear(): void;
+    public function reset(): void;
+    public function resize(): void;
 }
 
 /**
@@ -286,7 +296,7 @@ structure's own invariants (here: nothing not hashable to a stable key) rule out
 `mixed` from the start, rather than accepting anything and throwing deep inside a private
 method. Follow `HashSet`'s pattern of hashing objects by `spl_object_id()` (identity) only
 when identity, not structural value equality, is what the structure's `===`-based membership
-already implies — `HashTable`/`HashMap` hash objects by `serialize()` (value) instead, and
+already implies (`HashTable` does the same) — `HashMap` hashes objects by `serialize()` (value) instead, and
 both are internally consistent as long as the *hashing* strategy and the *membership* check
 (always `===` here) don't contradict each other.
 

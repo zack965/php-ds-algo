@@ -86,7 +86,7 @@ class HashTableTest extends TestCase
 
         $expected = $this->expectedIndex($value, 10);
         $this->assertSame(
-            ['bucketIndex' => $expected, 'itemIndex' => 0],
+            ['bucketIndex' => $expected, 'itemIndex' => 0, 'originalIndex' => null],
             $table->getValuePosition($value)
         );
     }
@@ -106,15 +106,15 @@ class HashTableTest extends TestCase
         $this->assertTrue($table->hasValue('item-5'));
         $this->assertTrue($table->hasValue('item-48'));
         $this->assertSame(
-            ['bucketIndex' => 25, 'itemIndex' => 0],
+            ['bucketIndex' => 25, 'itemIndex' => 0, 'originalIndex' => null],
             $table->getValuePosition('item-2')
         );
         $this->assertSame(
-            ['bucketIndex' => 25, 'itemIndex' => 1],
+            ['bucketIndex' => 25, 'itemIndex' => 1, 'originalIndex' => null],
             $table->getValuePosition('item-5')
         );
         $this->assertSame(
-            ['bucketIndex' => 25, 'itemIndex' => 2],
+            ['bucketIndex' => 25, 'itemIndex' => 2, 'originalIndex' => null],
             $table->getValuePosition('item-48')
         );
     }
@@ -232,7 +232,7 @@ class HashTableTest extends TestCase
 
         $expectedBucket = $this->expectedIndex($value, 10);
         $this->assertSame(
-            ['bucketIndex' => $expectedBucket, 'itemIndex' => 0],
+            ['bucketIndex' => $expectedBucket, 'itemIndex' => 0, 'originalIndex' => null],
             $table->getValuePosition($value)
         );
     }
@@ -252,9 +252,45 @@ class HashTableTest extends TestCase
         $table->insert('item-5');
 
         $this->assertSame(
-            ['bucketIndex' => 25, 'itemIndex' => 1],
+            ['bucketIndex' => 25, 'itemIndex' => 1, 'originalIndex' => null],
             $table->getValuePosition('item-5')
         );
+    }
+
+    // --- originalIndex ---
+
+    public function testGetValuePositionReturnsOriginalIndexPassedToInsert(): void
+    {
+        $table = new HashTable(10);
+
+        $table->insert('indexed', 4);
+
+        $this->assertSame(
+            ['bucketIndex' => $this->expectedIndex('indexed', 10), 'itemIndex' => 0, 'originalIndex' => 4],
+            $table->getValuePosition('indexed')
+        );
+    }
+
+    public function testGetValuePositionReturnsFirstOriginalIndexForDuplicates(): void
+    {
+        $table = new HashTable();
+
+        $table->insert('dup', 0);
+        $table->insert('dup', 1);
+
+        $this->assertSame(0, $table->getValuePosition('dup')['originalIndex']);
+    }
+
+    public function testResizePreservesOriginalIndex(): void
+    {
+        $table = new HashTable(4);
+        $table->insert('indexed', 4);
+
+        $table->resize();
+
+        $position = $table->getValuePosition('indexed');
+        $this->assertIsArray($position);
+        $this->assertSame(4, $position['originalIndex']);
     }
 
     // --- update ---
@@ -298,7 +334,7 @@ class HashTableTest extends TestCase
 
         $expected = $this->expectedIndex('new', 10);
         $this->assertSame(
-            ['bucketIndex' => $expected, 'itemIndex' => 0],
+            ['bucketIndex' => $expected, 'itemIndex' => 0, 'originalIndex' => null],
             $table->getValuePosition('new')
         );
     }
@@ -419,7 +455,7 @@ class HashTableTest extends TestCase
 
         $expected = $this->expectedIndex($value, 8);
         $this->assertSame(
-            ['bucketIndex' => $expected, 'itemIndex' => 0],
+            ['bucketIndex' => $expected, 'itemIndex' => 0, 'originalIndex' => null],
             $table->getValuePosition($value)
         );
     }

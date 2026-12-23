@@ -648,6 +648,7 @@ $table = new HashTable(); // capacity defaults to 10
 $table->insert('apple');
 $table->insert(42);
 $table->insert(['id' => 1]);
+$table->insert('pear', 3); // optional: remember the value's index in your own data
 
 $table->hasValue('apple'); // true
 $table->hasValue('missing'); // false
@@ -671,16 +672,17 @@ foreach ($table as $value) { /* ... */ } // via IteratorAggregate
 A value is placed into a bucket by reducing it to a string key and hashing that with PHP's `xxh3` algorithm, then reducing modulo the current capacity:
 
 - **Strings** are used directly (no conversion overhead).
-- **Other scalars, `null`, arrays, and objects** are reduced via `serialize()`.
+- **Objects** are reduced to their identity (`spl_object_id()`).
+- **Other scalars, `null`, and arrays** are reduced via `serialize()`.
 - **Closures and resources** have no stable value representation and are rejected — `insert()`, `hasValue()`, `delete()`, `getValuePosition()`, and `update()` all throw `InvalidArgumentException` if passed one.
 
 `-0.0` and `0.0` are canonicalized to the same key before hashing, so they always land in the same bucket — matching the fact that `-0.0 === 0.0` is `true` in PHP (the comparison this class uses everywhere else). Without that normalization the two would hash differently (`serialize()` encodes them as `"d:-0;"` vs `"d:0;"`) despite comparing equal, which would otherwise make `hasValue(0.0)` fail to find a value inserted as `-0.0`.
 
-The hash key only decides *which bucket* a value lands in — actual membership checks (`hasValue()`, `delete()`, `getValuePosition()`, `update()`) always compare candidates with strict `===`. That matters for objects in particular: two distinct object instances with identical properties serialize to the same key (same bucket, exercising the chaining path) but are **not** `===`-equal, so `hasValue()` correctly reports one as present and the other as absent even though they'd land in the same bucket:
+The hash key only decides *which bucket* a value lands in — actual membership checks (`hasValue()`, `delete()`, `getValuePosition()`, `update()`) always compare candidates with strict `===`. That matters for objects in particular: two distinct object instances with identical properties are **not** `===`-equal, so `hasValue()` reports one as present and the other as absent:
 
 ```php
 $a = new stdClass(); $a->name = 'same';
-$b = new stdClass(); $b->name = 'same'; // same bucket as $a, but a different instance
+$b = new stdClass(); $b->name = 'same'; // same properties, but a different instance
 
 $table->insert($a);
 $table->hasValue($a); // true
@@ -693,11 +695,25 @@ $table->hasValue($b); // false — not the same instance
 
 ```php
 $table->getAllValues();   // list<T> — every stored value, flattened across all buckets
-$table->getValuePosition('apple'); // ['bucketIndex' => ..., 'itemIndex' => ...] or false
+$table->getValuePosition('apple'); // ['bucketIndex' => ..., 'itemIndex' => ..., 'originalIndex' => ...] or false
 $table->getValue('apple'); // returns 'apple' if present, null otherwise (values are their own keys)
 ```
 
 > **No `getBucket()`/`getBuckets()`.** Earlier versions exposed the raw bucket array (or, for `HashSet` below, the live internal `Set` per bucket) via these two methods. Both were removed — they leaked internal storage structure that callers had no business depending on, and for `HashSet` specifically, exposing the actual internal `Set` per bucket meant a caller mutating one directly (e.g. `$bucket->add(...)`) could corrupt the table without going through `tableHash()` at all. `getValuePosition()` still tells you which bucket a value landed in, without exposing the bucket itself.
+
+#### Original index
+
+Each entry is stored as a `HashTableNode`: the value plus an optional original index, passed as the second argument of `insert()`. `getValuePosition()` returns it as `originalIndex` (`null` if none was given), and it survives `resize()` and `update()`. `getAllValues()` and `foreach` return the values only. The argument is part of the `IHashTable` contract.
+
+```php
+$table = new HashTable();
+$table->insert('a', 0);
+$table->insert('b', 1);
+
+$table->getValuePosition('b')['originalIndex']; // 1
+```
+
+`ArraySearchAlogorthme::hashingSearch()` uses this to return the position of a target in a list.
 
 #### Resizing
 
@@ -882,7 +898,7 @@ foreach ($set as $value) { /* ... */ } // via IteratorAggregate
 Mostly the same rules as [`HashTable`](#hashtable), with two differences:
 
 - **`null` and arrays are rejected** — `HashTable` accepts both; `HashSet`'s narrower `scalar|object` type bound doesn't.
-- **Objects (including closures) are hashed by `spl_object_id()`, not `serialize()`** — bucketing is by object *identity*, not by property values. Two distinct instances with identical properties will very likely land in *different* buckets here (`HashTable`/`HashMap` would put them in the same bucket via `serialize()`, then still tell them apart with `===`). Either way, membership is always decided by `===`, so this only affects which bucket a lookup starts scanning from, never correctness.
+- **Objects (including closures) are hashed by `spl_object_id()`, not `serialize()`** — bucketing is by object *identity*, not by property values. Two distinct instances with identical properties will very likely land in *different* buckets here (`HashTable` does the same; `HashMap` would put them in the same bucket via `serialize()`, then still tell them apart with `===`). Either way, membership is always decided by `===`, so this only affects which bucket a lookup starts scanning from, never correctness.
 
 Otherwise unchanged: strings hash directly; other scalars go through `serialize()`; resources and closures have no stable representation and are rejected with `InvalidArgumentException`; `-0.0`/`0.0` are canonicalized before hashing so they land in the same bucket, matching `-0.0 === 0.0`. One more carve-out shared with [`Set`](#set): two `NAN` floats compare equal for `hasValue()`/`delete()`/`update()`'s purposes (via the same `GeneralArrayAlgorithms::equals()` used by `Set`), even though `NAN === NAN` is `false` — without it, a `NAN` could be reported present by `hasValue()` yet never actually removable by `delete()`.
 
@@ -1026,7 +1042,7 @@ All seven take an array by value and return a new sorted array — the input is 
 
 ### Searching — `ArraySearchAlogorthme`
 
-`Zack\PhpDsAlgo\Algorithmes\ArraySearchAlogorthme` — all seven methods return the found index/key, or `-1` if not found. `binarySearch()`, `exponentialSearchImplementation()`, `interpolationSearchRecursive()`, `jumpSearch()`, `TernarySearchAlgorythme()`, and `FibonacciSearchALgorythme()` all require a **sorted** array; `linearSearch()` does not.
+`Zack\PhpDsAlgo\Algorithmes\ArraySearchAlogorthme` — all eight search methods are static. Seven return the found index/key, or `-1` if not found; [`hashingSearch()`](#hashingsearch) returns `false` instead. `binarySearch()`, `exponentialSearchImplementation()`, `interpolationSearchRecursive()`, `jumpSearch()`, `TernarySearchAlgorythme()`, and `FibonacciSearchALgorythme()` all require a **sorted** array; `linearSearch()` does not.
 
 ```php
 use Zack\PhpDsAlgo\Algorithmes\ArraySearchAlogorthme;
@@ -1068,6 +1084,22 @@ ArraySearchAlogorthme::FibonacciSearchALgorythme([10, 20, 30, 40, 50], 30); // 2
 `TernarySearchAlgorythme()` is a thin wrapper — unlike `jumpSearch()`, it takes just `($data, $target)` and manages the `$low`/`$high` boundaries internally via a private recursive helper.
 
 `FibonacciSearchALgorythme()` takes `($data, $target)` with `$target` typed strictly `int` (not `int|string` like `linearSearch()`/`TernarySearchAlgorythme()`). It relies on the public `getClosestFibonacci(int $n): array` helper (returns `['f1' => ..., 'f2' => ..., 'f3' => ...]`, the smallest Fibonacci number `>= $n` plus its two predecessors) to seed the probe range.
+
+#### `hashingSearch()`
+
+`hashingSearch(array $data, mixed $target): int|false` puts every element of a list into a [`HashTable`](#hashtable) together with its index, then looks the target up. It needs **no sorting** and accepts any hashable value, not only integers.
+
+```php
+ArraySearchAlogorthme::hashingSearch([40, 10, 50], 50);          // 2
+ArraySearchAlogorthme::hashingSearch(['a', 'b', 'c', 'b'], 'b'); // 1 — first occurrence
+ArraySearchAlogorthme::hashingSearch([1, 2, 3], '2');            // false — strict comparison
+```
+
+- Returns `false` when the target is not found. Check with `=== false`, because `0` is a valid index.
+- `$data` must be a list (keys `0..n-1`), otherwise it throws `InvalidArgumentException`.
+- Closures and resources, in the data or as the target, throw `InvalidArgumentException`.
+- Objects match by identity; `NAN` is never found.
+- The table is rebuilt on every call, so one search costs O(n) time and O(n) space on average, like `linearSearch()`. For repeated lookups, build a `HashTable` yourself and reuse it.
 
 ### String Matching — `KMP`
 
@@ -1257,7 +1289,7 @@ A few behaviors worth knowing before you rely on them — none of these are "wro
 - **`Graph::getAdjencyMetrix()` and `Graph::printAdjacencyMatrix()` spell "adjacency"/"matrix" inconsistently** — the getter matches the existing `getAdjency()` typo (`Adjency`, `Metrix`), while the printer spells both correctly. Same method pair, two different spellings; match whichever one you're calling.
 - **`HashMap::get()` returns `null` both for a missing key and for a key whose value genuinely is `null`.** The two cases are indistinguishable from `get()`'s return value alone — call `hasKey()` first if that distinction matters.
 - **`MinHeap`/`MaxHeap` custom comparators must return exactly `-1`/`0`/`1`.** `heapifyDown()`'s child-selection compares the comparator's result against the literal `-1`, not its sign — a comparator written in the common `fn($a, $b) => $a - $b` style (returning an arbitrary signed magnitude) will misorder the heap once `extract()` or the array constructor runs. Always use `<=>` in a heap comparator. See [Heap](#heap-minheap--maxheap) above.
-- **`HashSet` objects hash by identity (`spl_object_id()`), while `HashTable`/`HashMap` hash objects by value (`serialize()`).** Two distinct object instances with identical properties will very likely land in different buckets in a `HashSet` but the same bucket in a `HashTable`/`HashMap` — membership is always `===` either way, so this only affects which bucket a lookup starts scanning, never correctness, but it's a real difference between structures that otherwise look alike. See [HashSet](#hashset) above.
+- **`HashSet` and `HashTable` hash objects by identity (`spl_object_id()`), while `HashMap` hashes object keys by value (`serialize()`).** Two distinct object instances with identical properties will very likely land in different buckets in a `HashSet` or `HashTable` but the same bucket in a `HashMap` — membership is always `===` either way, so this only affects which bucket a lookup starts scanning, never correctness, but it's a real difference between structures that otherwise look alike. See [HashSet](#hashset) above.
 - **Never compare linked lists with `==`; use `equals()`.** `==`, `in_array()` and `array_search()` on two equal `CircularLinkedList`s or `DoublyLinkedList`s (and on long `SingleLinkedList`s) stop the script with a fatal `Error`. See [Comparing two lists](#comparing-two-lists).
 - **Don't `serialize()` a linked list of more than a few thousand values**, and never change a list during its own iteration (`foreach` or a `map()`/`filter()`/`reduce()` callback): it is not allowed, and throws `ConcurrentModificationException` (a few `foreach` cases are not detected yet). See [Long lists](#long-lists) and [Iteration](#iteration).
 - **`Set`/`HashSet` treat two `NAN` floats as equal to each other, unlike PHP's own `===`.** This is a deliberate carve-out in `GeneralArrayAlgorithms::equals()` (see [General Array Helpers](#general-array-helpers--generalarrayalgorithms) above) so that `contains()`/`hasValue()` and `remove()`/`delete()` agree with each other about a stored `NAN` — without it, a `NAN` could be reported present yet never actually removable.
@@ -1295,7 +1327,7 @@ src/
 │   ├── Queue/                 # Queue, Deque
 │   ├── Graph/                  # Graph, GraphNode, GraphEdge
 │   ├── Heap/                   # AbstractBinaryHeap, MinHeap, MaxHeap, PriorityQueue, PriorityQueueNode
-│   ├── HashTabe/                # HashTable, HashMap, HashMapNode, HashSet (folder name is a typo — see the HashTable section above)
+│   ├── HashTabe/                # HashTable, HashTableNode, HashMap, HashMapNode, HashSet (folder name is a typo — see the HashTable section above)
 │   ├── Set/                      # Set — array-backed, no hashing, see the Set section above
 │   └── Tree/                      # AbstractTree, BinaryTreeNode, BinaryTree, BinarySearchTree — see BinaryTree & BinarySearchTree section above
 ├── enums/                     # PriorityQueueTypeEnum

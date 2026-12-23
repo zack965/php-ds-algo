@@ -100,7 +100,7 @@ re-testing already-covered methods after it was deleted._
 - Algorithms: sorting (bubble/selection/insertion/merge/quick/heap/bucket —
   the last two closing the M2 heap-sort gap and rejecting non-`int|float`
   input respectively, see M2 below), searching
-  (binary/exponential/interpolation/jump/linear/ternary/fibonacci), fixed-size
+  (binary/exponential/interpolation/jump/linear/ternary/fibonacci/hashing), fixed-size
   sliding window, BFS/DFS, topological sort, directed-graph cycle detection, Levenshtein
   distance, Dijkstra's shortest path (`DijkstraAlgorithm`/
   `DijkstraAlgorithmDistance`, `src/Algorithmes/Graph/DijkstraAlgorithm/`, stateful
@@ -278,7 +278,8 @@ item is now done (see below), the rest of this list is still open:
       chaining via `xxh3`-hashed buckets, auto-resize (doubles capacity) once
       the load factor exceeds 0.7. Documented generically (`@template T` /
       `@template K, V`) — strings hash directly, other scalars/null/arrays/
-      objects via `serialize()` (with `-0.0` canonicalized to `0.0` so it
+      objects via `serialize()`, except that `HashTable` hashes objects by
+      `spl_object_id()` (with `-0.0` canonicalized to `0.0` so it
       matches PHP's `-0.0 === 0.0`), closures/resources rejected with
       `InvalidArgumentException` as *keys*/`HashTable` values (a `HashMap`
       *value* has no such restriction — only keys are hashed); membership

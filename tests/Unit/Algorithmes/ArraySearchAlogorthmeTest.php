@@ -2,8 +2,10 @@
 
 namespace Tests\Unit\Algorithmes;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Zack\PhpDsAlgo\Algorithmes\ArraySearchAlogorthme;
+use Zack\PhpDsAlgo\Constants\ErrorMessages;
 
 class ArraySearchAlogorthmeTest extends TestCase
 {
@@ -540,5 +542,108 @@ class ArraySearchAlogorthmeTest extends TestCase
         $result = ArraySearchAlogorthme::getClosestFibonacci(7);
 
         $this->assertSame(['f1' => 8, 'f2' => 5, 'f3' => 3], $result);
+    }
+
+    // --- hashingSearch ---
+
+    public function testHashingSearchFindsFirstMiddleAndLastElements(): void
+    {
+        $data = [40, 10, 50, 20, 30];
+
+        $this->assertSame(0, ArraySearchAlogorthme::hashingSearch($data, 40));
+        $this->assertSame(2, ArraySearchAlogorthme::hashingSearch($data, 50));
+        $this->assertSame(4, ArraySearchAlogorthme::hashingSearch($data, 30));
+    }
+
+    public function testHashingSearchReturnsFalseWhenTargetIsMissing(): void
+    {
+        $this->assertFalse(ArraySearchAlogorthme::hashingSearch([1, 2, 3], 4));
+    }
+
+    public function testHashingSearchReturnsFalseForEmptyArray(): void
+    {
+        $this->assertFalse(ArraySearchAlogorthme::hashingSearch([], 1));
+    }
+
+    public function testHashingSearchReturnsFirstOccurrenceOfDuplicates(): void
+    {
+        $this->assertSame(1, ArraySearchAlogorthme::hashingSearch(['a', 'b', 'c', 'b'], 'b'));
+    }
+
+    public function testHashingSearchComparesStrictly(): void
+    {
+        $data = [1, '1', true, 1.0];
+
+        $this->assertSame(0, ArraySearchAlogorthme::hashingSearch($data, 1));
+        $this->assertSame(1, ArraySearchAlogorthme::hashingSearch($data, '1'));
+        $this->assertSame(2, ArraySearchAlogorthme::hashingSearch($data, true));
+        $this->assertSame(3, ArraySearchAlogorthme::hashingSearch($data, 1.0));
+        $this->assertFalse(ArraySearchAlogorthme::hashingSearch($data, false));
+    }
+
+    public function testHashingSearchFindsNullAndArrays(): void
+    {
+        $data = [['id' => 1], null, ['id' => 2]];
+
+        $this->assertSame(1, ArraySearchAlogorthme::hashingSearch($data, null));
+        $this->assertSame(2, ArraySearchAlogorthme::hashingSearch($data, ['id' => 2]));
+    }
+
+    public function testHashingSearchMatchesObjectsByIdentity(): void
+    {
+        $first = new \stdClass();
+        $second = new \stdClass();
+
+        $this->assertSame(1, ArraySearchAlogorthme::hashingSearch([$first, $second], $second));
+        $this->assertFalse(ArraySearchAlogorthme::hashingSearch([$first, $second], new \stdClass()));
+    }
+
+    public function testHashingSearchTreatsNegativeZeroAsZero(): void
+    {
+        $this->assertSame(1, ArraySearchAlogorthme::hashingSearch([1.5, -0.0], 0.0));
+    }
+
+    public function testHashingSearchNeverFindsNan(): void
+    {
+        $this->assertFalse(ArraySearchAlogorthme::hashingSearch([NAN], NAN));
+    }
+
+    public function testHashingSearchFindsEveryValueInALargeArray(): void
+    {
+        $data = range(100, 599);
+
+        foreach ([0, 7, 250, 499] as $index) {
+            $this->assertSame($index, ArraySearchAlogorthme::hashingSearch($data, $data[$index]));
+        }
+    }
+
+    public function testHashingSearchThrowsForAssociativeArray(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::HASHING_SEARCH_NOT_A_LIST);
+
+        ArraySearchAlogorthme::hashingSearch(['a' => 1], 1);
+    }
+
+    public function testHashingSearchThrowsForListWithGaps(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(ErrorMessages::HASHING_SEARCH_NOT_A_LIST);
+
+        ArraySearchAlogorthme::hashingSearch([0 => 1, 2 => 3], 3);
+    }
+
+    public function testHashingSearchThrowsForUnhashableElement(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        ArraySearchAlogorthme::hashingSearch([1, fn () => 1], 1);
+    }
+
+    public function testHashingSearchThrowsForUnhashableTarget(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        ArraySearchAlogorthme::hashingSearch([1, 2], fn () => 1);
     }
 }

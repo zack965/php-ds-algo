@@ -59,7 +59,7 @@ structures).
   rejects any element that isn't `int`/`float` with `InvalidArgumentException`,
   checked up front before any bucketing work runs). `ArraySortAlgorythmes` is
   now 100% method/line covered end to end.
-- Searching: binary, exponential, interpolation, jump, linear, ternary, fibonacci
+- Searching: binary, exponential, interpolation, jump, linear, ternary, fibonacci, hashing
 - String matching: KMP (`Zack\PhpDsAlgo\Algorithmes\Strings\KMP` —
   `calculateLspTable()` + `run()`, 100% method/line coverage). See
   `articles/17-kmp.md`.
@@ -84,7 +84,7 @@ structures).
   `HashTabe`, a genuine typo, not one of the intentional `Algorythmes`-style misspellings) —
   separate-chaining hash table (really a hash *set*, since values act as their own keys),
   generic over any hashable value (`@template T`; strings hash directly, other
-  scalars/null/arrays/objects via `serialize()`, `-0.0` canonicalized to `0.0` so it matches
+  scalars/null/arrays via `serialize()`, objects by `spl_object_id()`, `-0.0` canonicalized to `0.0` so it matches
   `0.0` per PHP's `===`, closures/resources rejected with `InvalidArgumentException` —
   closure-rejection was previously broken, silently accepting closures via an object-identity
   shortcut that bypassed `serialize()`'s natural rejection; now fixed with an explicit
@@ -92,7 +92,9 @@ structures).
   `new HashTable(int $capacity = 10)`. Mutable, auto-resizes (doubles capacity) once load
   factor exceeds 0.7. Implements `IteratorAggregate`/`Countable` (`foreach`/`count()` work
   directly). No `getBucket()`/`getBuckets()` (removed — they exposed the raw bucket array;
-  `getValuePosition()` still reports which bucket a value is in). 100% method/line coverage.
+  `getValuePosition()` still reports which bucket a value is in). Entries are
+  `HashTableNode`s, so `insert()` can take an optional original index that
+  `getValuePosition()` returns. 100% method/line coverage.
 - `HashMap` / `HashMapNode` (`src/DataStructure/HashTabe/`, `IHashMap` contract) — proper
   key-value map living alongside `HashTable`, sharing its hashing approach but keyed
   independently of the stored value; entries are `HashMapNode` value objects

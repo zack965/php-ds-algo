@@ -5,12 +5,13 @@
 
 ## What it is
 
-`ArraySearchAlogorthme` is a static utility class with seven search
-strategies for PHP arrays. Each returns the **index** of the target, or
-`-1` when the target is not present.
+`ArraySearchAlogorthme` is a utility class with eight search
+strategies for PHP arrays. All are static. Seven return the **index** of the
+target, or `-1` when it is not present; [hashing search](#hashing-search)
+returns `false` instead.
 
-Linear search works on any array. The other six take advantage of **sorted,
-ascending** input to find the target in far fewer steps. To prepare data,
+Linear search works on any array, and hashing search on any list. The other
+six take advantage of **sorted, ascending** input to find the target in far fewer steps. To prepare data,
 see [Sorting Algorithms](08-sorting-algorithms.md).
 
 ```php
@@ -120,6 +121,26 @@ Fibonacci triple it starts from.
 - **Choose something else for:** everyday PHP code. Binary search is the
   simplest O(log n) option.
 
+## Hashing search
+
+`hashingSearch(array $data, mixed $target): int|false` stores each element
+and its index in a `HashTable`, then looks up the target. The input does not
+need to be sorted.
+
+```php
+ArraySearchAlogorthme::hashingSearch([40, 10, 50], 50); // 2
+ArraySearchAlogorthme::hashingSearch([40, 10, 50], 99); // false
+```
+
+It returns the first occurrence, compares with `===`, and accepts only lists
+of hashable values (no closures or resources).
+
+- **Use it for:** seeing a hash table at work, or searching unsorted lists of
+  mixed types.
+- **Choose something else for:** a single lookup where speed or memory
+  matters. Building the table costs O(n) time and space, so linear search is
+  cheaper. For many lookups, keep a `HashTable` and query it directly.
+
 ## Complexity summary
 
 | Algorithm | Needs sorted input | Time | Space |
@@ -131,6 +152,7 @@ Fibonacci triple it starts from.
 | Jump | yes | O(√n) | O(√n) recursion |
 | Ternary | yes | O(log₃ n) steps | O(log n) recursion |
 | Fibonacci | yes | O(log n) | O(1) |
+| Hashing | no | O(n) average (builds the table) | O(n) |
 
 ## Picking a search
 

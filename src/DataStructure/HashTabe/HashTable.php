@@ -10,6 +10,13 @@ use Traversable;
 use Zack\PhpDsAlgo\Contracts\IHashTable;
 
 /**
+ * A hash table using separate chaining.
+ *
+ * It stores values, not key/value pairs: each value is its own key, and
+ * duplicates are allowed. Each entry is a `HashTableNode` holding the value
+ * and an optional original index. Lookups hash the value to one bucket and
+ * compare the entries there with `===`.
+ *
  * @template T
  *
  * @implements IHashTable<T>
@@ -17,23 +24,24 @@ use Zack\PhpDsAlgo\Contracts\IHashTable;
 class HashTable implements IHashTable, IteratorAggregate, Countable
 {
     /**
-     * Array of buckets containing hashed values.
+     * The table: an array of buckets, each holding {@see HashTableNode}
+     * instances that wrap the stored values.
      *
      * Each bucket is keyed by int but is not guaranteed to be a contiguous
      * list: {@see delete()} uses `unset()` rather than reindexing, so a
      * bucket's keys can have gaps after a deletion.
      *
-     * @var array<int, array<int, T>>
+     * @var array<int, array<int, HashTableNode>>
      */
     private array $table;
 
 
     /**
-     * Creates an empty hash table with the given number of buckets.
+     * Creates an empty table.
      *
-     * @param int $capacity Number of buckets in the hash table.
+     * @param int $capacity Initial number of buckets. It doubles on each resize.
      *
-     * @throws InvalidArgumentException If the capacity is less than or equal to zero.
+     * @throws InvalidArgumentException If the capacity is zero or negative.
      */
     public function __construct(
         private int $capacity = 10,
@@ -44,35 +52,29 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
             );
         }
 
-        /** @var array<int, array<int, T>> $table */
+        /** @var array<int, array<int, HashTableNode>> $table */
         $table = array_fill(0, $this->capacity, []);
 
         $this->table = $table;
     }
 
     /**
-     * Inserts a value into the hash table.
+     * Adds a value to the table.
      *
-     * The value is reduced to a hashable string key (see {@see serializeKey()}),
-     * hashed using PHP's xxh3 hashing algorithm, and mapped to a bucket index.
+     * Duplicates are kept: inserting the same value twice stores two entries.
+     * If the load factor (`getSize() / getCapacity()`) is above 0.7 after the
+     * insert, the table is resized to double its capacity.
      *
-     * Collisions are handled using separate chaining, meaning
-     * multiple values can exist inside the same bucket. Duplicate values
-     * are allowed and are stored as separate entries.
+     * @param T $value The value to store. It also acts as its own key.
+     * @param int|null $originalIndex Optional position of the value in your own
+     *  source data, returned later by `getValuePosition()`.
      *
-     * After the value is added, if the resulting load factor
-     * (`getSize() / getCapacity()`) exceeds 0.7, the table is automatically
-     * grown via {@see resize()}.
-     *
-     * @param T $value The value to insert.
-     *
-     * @throws InvalidArgumentException If the value cannot be hashed.
-     *
-     * @return void
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
      */
-    public function insert(mixed $value): void
+    public function insert(mixed $value, ?int $originalIndex = null): void
     {
-        $this->addToBucket($value);
+        $this->addToBucket($value, $originalIndex);
 
 
         $loadFactor = $this->getLoadFactor();
@@ -84,22 +86,16 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Reduces a value of any hashable type to the string that {@see tableHash()}
-     * hashes on.
+     * Turns a value into the string that `tableHash()` hashes.
      *
-     * Hashable values are strings, other scalars (int, float, bool), null,
-     * arrays, and objects that PHP can serialize (i.e. not closures). Two
-     * values that are `===` equal always produce the same key, but the key
-     * is only used to pick a bucket - actual lookups still compare values
-     * with `===`, so unrelated values that happen to share a key (a hash
-     * collision) are handled correctly via chaining.
-     *
-     * Resources and closures have no stable value representation and are
-     * rejected.
+     * Strings are used as they are, objects are identified by `spl_object_id()`,
+     * and other values (int, float, bool, null, array) by `serialize()`. The
+     * string only selects a bucket; lookups compare values with `===`.
      *
      * @param T $value
      *
-     * @throws InvalidArgumentException If the value cannot be hashed.
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
      */
     private function serializeKey(mixed $value): string
     {
@@ -140,15 +136,13 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Computes the bucket index a value belongs to.
-     *
-     * Hashes {@see serializeKey()}'s string representation of the value with
-     * xxh3, takes the first 8 hex characters as an integer, and reduces it
-     * modulo the current capacity.
+     * Returns the bucket index of a value for the current capacity, taken from
+     * the first 8 hex characters of the xxh3 hash of `serializeKey()`.
      *
      * @param T $value
      *
-     * @throws InvalidArgumentException If the value cannot be hashed.
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
      */
     private function tableHash(mixed $value): int
     {
@@ -162,23 +156,25 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Removes the first occurrence of a value from the hash table.
+     * Removes one occurrence of a value.
      *
-     * Looks up the value's bucket, then scans it for a `===` match. If a
-     * duplicate value was inserted multiple times, only one occurrence is
-     * removed.
+     * The value is matched with `===`. If it was inserted several times, only
+     * the first entry found is removed. Capacity never shrinks.
      *
-     * @param T $value
+     * @param T $value The value to remove.
      *
-     * @throws InvalidArgumentException If the value cannot be hashed.
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
      *
-     * @return bool True if a matching value was found and removed, false otherwise.
+     * @return bool True if an entry was removed, false if the value was not found.
      */
     public function delete(mixed $value): bool
     {
         $index = $this->tableHash($value);
-        foreach ($this->table[$index] as $itemIndex => $item) {
-            if ($item === $value) {
+        /** @var array<int, HashTableNode> $bucket Bucket containing HashTableNode instances. */
+        $bucket = $this->table[$index];
+        foreach ($bucket as $itemIndex => $item) {
+            if ($item->getValue() === $value) {
                 unset($this->table[$index][$itemIndex]);
                 return true;
             }
@@ -187,21 +183,27 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Determines whether a value exists in the hash table.
+     * Tells whether a value is stored in the table.
      *
-     * Looks up the value's bucket, then scans it for a `===` match.
+     * The match is strict (`===`): `1`, `'1'` and `true` are different values,
+     * and two objects match only if they are the same instance.
      *
-     * @param T $value
+     * @param T $value The value to look for.
      *
-     * @throws InvalidArgumentException If the value cannot be hashed.
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
      *
-     * @return bool True if the value is present, false otherwise.
+     * @return bool True if at least one entry matches.
      */
     public function hasValue(mixed $value): bool
     {
         $index = $this->tableHash($value);
-        foreach ($this->table[$index] as $item) {
-            if ($item === $value) {
+
+        /** @var array<int, HashTableNode> $bucket Bucket containing HashTableNode instances. */
+        // does this mean bucket : hashtablenode[] as a normal array ?
+        $bucket = $this->table[$index];
+        foreach ($bucket as $item) {
+            if ($item->getValue() === $value) {
                 return true;
             }
         }
@@ -209,47 +211,59 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Locates a value's storage position within the table.
+     * Reports where a value is stored.
      *
-     * @param T $value
+     * If the value was inserted several times, the first entry in its bucket is
+     * reported. A position is only valid until the next change to the table:
+     * resizing moves entries between buckets.
      *
-     * @throws InvalidArgumentException If the value cannot be hashed.
+     * @param T $value The value to look for, matched with `===`.
      *
-     * @return array{bucketIndex: int, itemIndex: int}|false The bucket index
-     *  and the key within that bucket's array where the value is stored, or
-     *  false if the value isn't present.
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
+     *
+     * @return array{bucketIndex: int, itemIndex: int, originalIndex: int|null}|false
+     *  `bucketIndex` is the bucket holding the value, `itemIndex` its key inside
+     *  that bucket (keys can have gaps after deletions), and `originalIndex` the
+     *  number passed to `insert()`, or null if none was passed. False if the
+     *  value is not found.
      */
     public function getValuePosition(mixed $value): bool|array
     {
-        if ($this->hasValue($value)) {
-            $index = $this->tableHash($value);
-            foreach ($this->table[$index] as $itemIndex => $item) {
-                if ($item === $value) {
+        $index = $this->tableHash($value);
 
-                    return [
-                        "bucketIndex" => $index,
-                        "itemIndex" => $itemIndex
-                    ];
-                }
+        /** @var array<int, HashTableNode> $bucket Bucket containing HashTableNode instances. */
+        // does this mean bucket : hashtablenode[] as a normal array ?
+        $bucket = $this->table[$index];
+        foreach ($bucket as $itemIndex => $item) {
+            if ($item->getValue() === $value) {
+
+                return [
+                    "bucketIndex" => $index,
+                    "itemIndex" => $itemIndex,
+                    "originalIndex" => $item->getOriginalIndex() ?? null,
+                ];
             }
         }
         return false;
     }
 
     /**
-     * Replaces an existing value with a new one.
+     * Replaces one occurrence of a value with another.
      *
-     * Removes `$oldValue` from its current bucket and inserts `$newValue`
-     * into whichever bucket it hashes to (which may differ from the old
-     * bucket). This does not go through {@see insert()}, so it never
-     * triggers a resize.
+     * The old value is matched with `===`, and only the first entry found is
+     * replaced. The new entry goes to the end of the bucket that `$newValue`
+     * hashes to, and keeps the original index of the entry it replaces. The
+     * table is not resized.
      *
-     * @param T $oldValue The value to look up and remove.
+     * @param T $oldValue The value to look for.
      * @param T $newValue The value to store in its place.
      *
-     * @throws InvalidArgumentException If either value cannot be hashed.
+     * @throws InvalidArgumentException If either value cannot be hashed. The
+     *  table is left unchanged.
      *
-     * @return bool True if `$oldValue` was found and replaced, false otherwise.
+     * @return bool True if a value was replaced, false if `$oldValue` was not
+     *  found (`$newValue` is then not inserted).
      */
     public function update(mixed $oldValue, mixed $newValue): bool
     {
@@ -260,21 +274,19 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
         }
 
         $newIndex = $this->tableHash($newValue);
-
+        $originalIndex = $position["originalIndex"] ?? null;
         unset(
             $this->table[$position['bucketIndex']][$position['itemIndex']]
         );
+        $newNode = new HashTableNode($newValue, $originalIndex);
 
-        $this->table[$newIndex][] = $newValue;
+        $this->table[$newIndex][] = $newNode;
 
         return true;
     }
 
     /**
-     * Returns the current number of buckets in the table.
-     *
-     * This grows over time as {@see resize()} runs (automatically from
-     * {@see insert()}, or manually), and resets to 10 via {@see reset()}.
+     * Returns the number of buckets (not the number of stored values).
      */
     public function getCapacity(): int
     {
@@ -282,8 +294,9 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Returns the total number of values currently stored, summed across
-     * all buckets.
+     * Returns the number of stored entries, counting duplicates.
+     *
+     * Runs in O(capacity) because it adds up the size of every bucket.
      */
     public function getSize(): int
     {
@@ -297,49 +310,46 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Appends a value directly into the bucket it hashes to.
-     *
-     * Unlike {@see insert()}, this never checks the load factor or
-     * triggers a resize; it's the shared primitive both {@see insert()}
-     * and {@see resize()} build on.
+     * Appends a value to its bucket without checking the load factor.
      *
      * @param T $value
+     * @param int|null $originalIndex Stored next to the value.
      *
-     * @throws InvalidArgumentException If the value cannot be hashed.
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
      */
-    private function addToBucket(mixed $value): void
+    private function addToBucket(mixed $value, ?int $originalIndex = null): void
     {
         $index = $this->tableHash($value);
+        $node = new HashTableNode($value, $originalIndex);
 
-        $this->table[$index][] = $value;
+        $this->table[$index][] = $node;
     }
 
     /**
-     * Grows the table to make room for more values.
+     * Doubles the capacity and moves every entry into its new bucket.
      *
-     * Doubles the capacity, then rebuilds the table from scratch and
-     * re-inserts every existing value, so each one is re-bucketed against
-     * the new capacity (bucket assignments are not stable across a resize).
-     *
-     * Called automatically by {@see insert()} once the load factor exceeds
-     * 0.7; can also be called directly to grow the table pre-emptively.
+     * Values and their original indexes are preserved; bucket positions are not.
+     * `insert()` calls this when the load factor goes above 0.7. It can also be
+     * called directly to grow the table ahead of a large batch.
      */
     public function resize(): void
     {
 
-        $values = $this->getAllValues();
-
+        $oldTable = $this->table;
         $this->capacity *= 2;
 
         $this->table = array_fill(0, $this->capacity, []);
 
-        foreach ($values as $value) {
-            $this->addToBucket($value);
+        foreach ($oldTable as $bucket) {
+            foreach ($bucket as $node) {
+                $this->addToBucket($node->getValue(), $node->getOriginalIndex());
+            }
         }
     }
 
     /**
-     * Removes every stored value, leaving the current capacity unchanged.
+     * Removes every value and keeps the current capacity.
      */
     public function clear(): void
     {
@@ -347,8 +357,8 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Removes every stored value and restores the default capacity (10),
-     * undoing any growth from {@see resize()}.
+     * Removes every value and sets the capacity back to 10, even if the table
+     * was constructed with another capacity.
      */
     public function reset(): void
     {
@@ -357,17 +367,17 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Retrieves a stored value.
+     * Returns the value if it is stored, null otherwise.
      *
-     * Since values act as their own keys in this hash table, this simply
-     * confirms membership and hands the same value back - it's useful
-     * mainly for the null-if-missing convenience over {@see hasValue()}.
+     * Values are their own keys, so this returns the argument itself. A stored
+     * `null` cannot be told apart from a missing value: use `hasValue()` for that.
      *
-     * @param T $value
+     * @param T $value The value to look for, matched with `===`.
      *
-     * @throws InvalidArgumentException If the value cannot be hashed.
+     * @throws InvalidArgumentException If the value cannot be hashed (a closure,
+     *  a resource, or an array that cannot be serialized).
      *
-     * @return T|null The value itself if present, null otherwise.
+     * @return T|null
      */
     public function getValue(mixed $value): mixed
     {
@@ -375,29 +385,28 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Flattens every bucket into a single list of all stored values.
+     * Returns every stored value, duplicates included.
      *
-     * Order is bucket index first, then insertion order within each
-     * bucket; it has no relation to insertion order across the whole
-     * table.
+     * Values are ordered by bucket, then by position inside the bucket. This is
+     * not the insertion order, and it can change after a resize. Original
+     * indexes are not included.
      *
      * @return list<T>
      */
     public function getAllValues(): array
     {
+        /** @var list<T> $values */
         $values = [];
-        foreach ($this->table as $item) {
-            foreach ($item as $subItem) {
-                $values[] = $subItem;
+        foreach ($this->table as $buckets) {
+            foreach ($buckets as $bucket) {
+                $values[] = $bucket->getValue();
             }
         }
         return $values;
     }
 
     /**
-     * Returns the current load factor: `getSize() / getCapacity()`.
-     *
-     * {@see insert()} triggers a resize once this exceeds 0.7.
+     * Returns `getSize() / getCapacity()`, the average number of entries per bucket.
      */
     public function getLoadFactor(): float
     {
@@ -405,8 +414,7 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Determines whether the table holds no values (buckets may still
-     * exist; only their total size is checked).
+     * Tells whether the table holds no values.
      */
     public function isEmpty(): bool
     {
@@ -414,8 +422,13 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * @return Traversable<int, T> Every stored value, in the same order as
-     *  {@see getAllValues()} — enables `foreach ($table as $value)`.
+     * Iterates over every stored value, in the order of `getAllValues()`, so
+     * that `foreach ($table as $value)` works.
+     *
+     * The values are copied when iteration starts, so changing the table inside
+     * the loop does not affect the loop.
+     *
+     * @return Traversable<int, T>
      */
     public function getIterator(): Traversable
     {
@@ -423,7 +436,7 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     }
 
     /**
-     * Alias for {@see getSize()}, wired to PHP's `count()` via `Countable`.
+     * Same as `getSize()`; makes `count($table)` work.
      */
     public function count(): int
     {

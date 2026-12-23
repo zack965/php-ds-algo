@@ -1,7 +1,7 @@
 # HashTable & HashMap
 
 **Namespace:** `Zack\PhpDsAlgo\DataStructure\HashTabe`
-**Classes:** `HashTable`, `HashMap`, `HashMapNode`
+**Classes:** `HashTable`, `HashTableNode`, `HashMap`, `HashMapNode`
 **Contracts:** `IHashTable`, `IHashMap`
 
 ## What it is
@@ -23,10 +23,11 @@ and `Countable`, so `foreach` and `count()` work on them directly.
 ## How it works
 
 - **Buckets:** an array of `capacity` buckets. The default capacity is 10.
-- **Hashing:** strings are hashed directly. Other scalars, arrays and
-  objects are serialized first, so values of different types stay distinct:
-  `5`, `"5"` and `true` land in different places. The key is hashed with the
-  fast `xxh3` algorithm and mapped to a bucket.
+- **Hashing:** strings are hashed directly. Other scalars and arrays are
+  serialized first. Objects are serialized by `HashMap` and identified by
+  instance (`spl_object_id()`) in `HashTable`. The result is hashed with the
+  fast `xxh3` algorithm and mapped to a bucket. Matching is always `===`, so
+  `5`, `"5"` and `true` are different entries.
 - **Collisions:** handled by **separate chaining**. Each bucket holds a list,
   and lookups compare items with strict equality (`===`) inside that bucket.
 - **Growth:** when the load factor (items ÷ buckets) goes above **0.7**, the
@@ -57,11 +58,12 @@ $seen->count();            // 1
 
 ```php
 $table->insert($value);
+$table->insert($value, $index);      // also remember an original index
 $table->hasValue($value);
 $table->getValue($value);            // the stored value, or null
 $table->delete($value);              // bool
 $table->update($oldValue, $newValue); // bool
-$table->getValuePosition($value);    // ['bucketIndex' => …, 'itemIndex' => …] or false
+$table->getValuePosition($value);    // ['bucketIndex' => …, 'itemIndex' => …, 'originalIndex' => …] or false
 $table->getAllValues();
 $table->getSize();                   // also count($table)
 $table->getCapacity();
@@ -71,6 +73,20 @@ $table->resize();                    // grow ahead of a large batch
 $table->clear();
 $table->reset();
 foreach ($table as $value) { … }
+```
+
+### Original index
+
+`insert()` takes an optional second argument, stored with the value and
+returned by `getValuePosition()`. It lets you find where a value came from:
+
+```php
+$table = new HashTable();
+foreach (['x', 'y', 'z'] as $i => $letter) {
+    $table->insert($letter, $i);
+}
+
+$table->getValuePosition('z')['originalIndex']; // 2
 ```
 
 ## HashMap
