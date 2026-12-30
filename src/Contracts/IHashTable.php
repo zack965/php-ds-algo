@@ -184,4 +184,36 @@ interface IHashTable extends IteratorAggregate, Countable
      * called directly to grow the table ahead of a large batch.
      */
     public function resize(): void;
+
+    /**
+     * Counts the stored copies of a value, matched with `===`.
+     *
+     * @param T $value
+     */
+    public function countOf(mixed $value): int;
+
+    /**
+     * Removes every copy of a value, matched with `===`.
+     *
+     * @param T $value
+     *
+     * @return int Number of entries removed.
+     */
+    public function deleteAll(mixed $value): int;
+
+    /**
+     * Returns the original index of every copy of a value.
+     *
+     * @param T $value
+     *
+     * @return list<int>
+     */
+    public function getOriginalIndexes(mixed $value): array;
+
+    /**
+     * Adds several values to the table.
+     *
+     * @param iterable<T> $values
+     */
+    public function insertMany(iterable $values): void;
 }

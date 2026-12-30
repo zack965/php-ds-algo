@@ -26,6 +26,7 @@ A PHP library implementing classic data structures and algorithms from scratch, 
   - [Sorting — ArraySortAlgorythmes](#sorting--arraysortalgorythmes)
   - [Searching — ArraySearchAlogorthme](#searching--arraysearchalogorthme)
   - [String Matching — KMP](#string-matching--kmp)
+  - [String Matching — SundayAlgorithm](#string-matching--sundayalgorithm)
   - [Sliding Window — SlidingWindow](#sliding-window--slidingwindow)
   - [Edit Distance — LevenshteinDistance](#edit-distance--levenshteindistance)
   - [Graph Traversal — BFS / DFS](#graph-traversal--bfs--dfs)
@@ -1117,6 +1118,25 @@ KMP::calculateLspTable(str_split('AABA'));      // [0, 1, 0, 1] — the "longest
 
 `run($text, $pattern)` returns the zero-based starting index of every occurrence of `$pattern` in `$text`, including overlapping ones — KMP's whole point is avoiding re-comparing characters already matched after a mismatch, using the LSP (longest suffix-prefix) table `calculateLspTable()` builds from the pattern up front.
 
+### String Matching — `SundayAlgorithm`
+
+`Zack\PhpDsAlgo\Algorithmes\Strings\SundayAlgorithm` — Sunday (Quick Search) substring search. One static method, `run(string $string, string $pattern): int`, returning the byte offset of the **first** occurrence, or `-1` if there is none.
+
+```php
+use Zack\PhpDsAlgo\Algorithmes\Strings\SundayAlgorithm;
+
+SundayAlgorithm::run('ABCDEFGHI', 'CDE');  // 2
+SundayAlgorithm::run('xabcabcabc', 'abc'); // 1 — first match only
+SundayAlgorithm::run('abcdef', 'xyz');     // -1 — not found
+SundayAlgorithm::run('abc', '');           // 0 — an empty pattern matches at the start
+```
+
+On a mismatch it looks at the character just **after** the current window: if the pattern doesn't contain it, the window jumps past it; otherwise the window moves until that character lines up with its last occurrence in the pattern. O(n · m) worst case, but it usually skips much of the text.
+
+- Unlike `KMP::run()`, it returns a single `int`, not an array of every match. Compare with `=== -1`: `0` is a valid match.
+- Case-sensitive and byte-based: in `'éa'`, `'a'` is at offset 2.
+- See [`documentation/StringAlgorythmes/SundayAlgorithm.md`](documentation/StringAlgorythmes/SundayAlgorithm.md) for a walkthrough.
+
 ### Sliding Window — `SlidingWindow`
 
 `Zack\PhpDsAlgo\Algorithmes\SlidingWindow`
@@ -1316,7 +1336,7 @@ src/
 ├── Algorithmes/            # static utility classes operating on plain arrays
 │   ├── Graph/               # GraphBreadthFirstTraversal, GraphDepthFirstTraversal, TopologicalSort (all static)
 │   │   └── DijkstraAlgorithm/  # DijkstraAlgorithm, DijkstraAlgorithmDistance — stateful, not static, see above
-│   └── Strings/              # KMP — see String Matching section above
+│   └── Strings/              # KMP, SundayAlgorithm, ... — see String Matching sections above
 ├── Constants/               # ErrorMessages
 ├── Contracts/                # interfaces: ILinkedList (all three linked lists), IStack, IQueue, IDeque, IGraph, IHeap, IPriorityQueue, IHashTable, IHashMap, ISet, IHashSet
 │   └── Tree/                  # ITree, IBinaryTree, IBinarySearchTree

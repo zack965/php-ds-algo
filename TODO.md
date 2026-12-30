@@ -214,7 +214,8 @@ structures).
       knapsack, coin change. (Edit distance is done — see `LevenshteinDistance`
       above.)
     - String algorithms: naive substring search, Rabin-Karp, palindrome
-      checks / longest palindromic substring. (KMP is done — see above.)
+      checks / longest palindromic substring. (KMP is done — see above. Sunday is
+      done — see `SundayAlgorithm`.)
     - Backtracking: N-Queens, subsets/permutations/combinations, Sudoku solver.
     - Two pointers: two-sum on sorted array, in-place dedup, container-with-
       most-water style problems.

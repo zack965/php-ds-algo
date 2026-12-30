@@ -17,6 +17,13 @@ release by release, newest first. Format loosely follows
   `HashTable` from a list and returns the index of the first occurrence of the target. Throws
   `InvalidArgumentException` (`ErrorMessages::HASHING_SEARCH_NOT_A_LIST`) if the input is not
   a list.
+- `SundayAlgorithm::run(string $string, string $pattern): int`
+  (`src/Algorithmes/Strings/SundayAlgorithm.php`) — Sunday (Quick Search) substring search.
+  Returns the byte offset of the **first** match, `-1` if there is none, `0` for an empty
+  pattern; never throws. O(n · m) worst case. 35 tests in
+  `tests/Unit/Algorithmes/Strings/SundayAlgorithmTest.php`. Documented in the README under
+  [String Matching — SundayAlgorithm](README.md#string-matching--sundayalgorithm) and in
+  `documentation/StringAlgorythmes/SundayAlgorithm.md`.
 
 ### Changed
 

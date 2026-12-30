@@ -7,30 +7,65 @@ the edge cases an implementation must handle, and a suggested public API.
 Notation used throughout: `n` = text length, `m` = pattern length, `σ` = alphabet size,
 `k` = number of matches/patterns, `z` = number of reported occurrences.
 
+## Implementation map
+
+Every algorithm not implemented yet (finished steps are ticked), easiest first. An algorithm always comes after the
+ones it depends on, so the list can be followed from top to bottom.
+
+| # | Algorithm | Details | Needs | Why it sits here |
+|---|---|---|---|---|
+| | **Level 1: easy** | | | |
+| 1 | [ ] `ExpandAroundCenter` | §2.1 | — | Two pointers moving outward from each center |
+| 2 | [ ] `JaroSimilarity` (🚧 started) | §3.2 | — | Matching window plus transposition count; finish the existing class |
+| 3 | [ ] `JaroWinklerSimilarity` | §3.3 | 2 | Jaro plus a common-prefix bonus |
+| | **Level 2: medium** | | | |
+| 4 | [x] `SundayAlgorithm` (✅ first match only) | §1.7 | contract* | One shift table, and the simplest shift rule |
+| 5 | [ ] `HorspoolAlgorithm` | §1.6 | contract* | Same idea as Sunday, with a slightly different table |
+| 6 | [ ] `Trie` | §5.1 | — | Simple nodes, but a full data structure with its own interface |
+| 7 | [ ] `ZAlgorithm` | §1.4 | contract* | Short code, but the Z-box reasoning takes care |
+| 8 | [ ] `BurrowsWheelerTransform` | §4.2 | — | Start by sorting rotations; the inverse is the tricky half. Can be sped up after 12 |
+| | **Level 3: hard** | | | |
+| 9 | [ ] `ManachersAlgorithm` | §2.2 | 1 (to test against) | Mirror and boundary logic, similar to the Z-box |
+| 10 | [ ] `BoyerMooreAlgorithm` | §1.5 | 5, contract* | Adds the good-suffix table, which is easy to get wrong |
+| 11 | [ ] `AhoCorasickAlgorithm` | §1.8 | 6 | Trie plus failure links built with a BFS |
+| 12 | [ ] `SuffixArray` (+ LCP) | §5.2 | — | Prefix doubling, then Kasai for the LCP array |
+| | **Level 4: very hard** | | | |
+| 13 | [ ] `SuffixAutomaton` | §5.4 | 12 (to test against) | Suffix links and state cloning |
+| 14 | [ ] `SuffixTree` | §5.3 | 12 (to test against) | Ukkonen's algorithm; the largest and least needed |
+
+\* **contract**: settle the shared return shape and empty-input behavior before step 4; see
+"Inconsistency to resolve before adding more matchers" below.
+
+**Improvement to existing code:** `RabinKarpAlgorithm` works, but it hashes every window from
+scratch and returns only the first match. Add the rolling hash (§1.2) and return every match
+once the contract is settled, around step 4.
+
+**For each step:** write the class, add its tests, change its status in this file (map,
+overview tree and section heading), then update `README.md` and `CHANGELOG.md`.
+
 ## Overview
 
 ```
 Strings/
 ├── PatternMatching/
 │   ├── NaiveAlgorithmPatternSearch   ✅ implemented
-│   ├── RabinKarpAlgorithm            ⏳ planned
+│   ├── RabinKarpAlgorithm            ✅ implemented (no rolling hash yet)
 │   ├── KnuthMorrisPratt              ✅ implemented (as KMP)
 │   ├── ZAlgorithm                    ⏳ planned
 │   ├── BoyerMooreAlgorithm           ⏳ planned
 │   ├── HorspoolAlgorithm             ⏳ planned
-│   ├── SundayAlgorithm               ⏳ planned
+│   ├── SundayAlgorithm               ✅ implemented (first match only, no shift table yet)
 │   └── AhoCorasickAlgorithm          ⏳ planned
 ├── Palindrome/
 │   ├── ExpandAroundCenter            ⏳ planned
 │   └── ManachersAlgorithm            ⏳ planned
 ├── Similarity/
 │   ├── HammingDistance               ✅ implemented
-│   ├── JaroSimilarity                ⏳ planned
+│   ├── JaroSimilarity                🚧 unfinished
 │   └── JaroWinklerSimilarity         ⏳ planned
 ├── Transformation/
 │   ├── RunLengthEncoding             ✅ implemented
-│   ├── BurrowsWheelerTransform       ⏳ planned
-│   └── StringReversal                ⏳ planned
+│   └── BurrowsWheelerTransform       ⏳ planned
 └── Indexing/
     ├── Trie                          ⏳ planned
     ├── SuffixArray                   ⏳ planned
@@ -55,7 +90,6 @@ Strings/
 | Jaro-Winkler | Similarity | — | O(|a|·|b|) | O(|a| + |b|) |
 | Run-Length Encoding | Transformation | — | decode O(n + m); encode O(n²) worst (see §4.1) | O(m) |
 | Burrows-Wheeler | Transformation | — | O(n² log n) naive, O(n log n) via suffix array | O(n) |
-| String Reversal | Transformation | — | O(n) | O(n) |
 | Trie | Indexing | O(Σ|wᵢ|) build | O(m) | O(Σ|wᵢ|·σ) |
 | Suffix Array (+LCP) | Indexing | O(n log n) | O(m log n) | O(n) |
 | Suffix Tree | Indexing | O(n) (Ukkonen) | O(m + z) | O(n·σ) |
@@ -90,7 +124,7 @@ These apply to every class in this document so the algorithms stay interchangeab
 
 ### Inconsistency to resolve before adding more matchers
 
-The two implemented matchers disagree on both return shape and empty-input handling:
+`KMP` and `NaiveAlgorithmPatternSearch` disagree on both return shape and empty-input handling:
 
 | | `KMP::run()` | `NaiveAlgorithmPatternSearch::run()` |
 |---|---|---|
@@ -102,6 +136,10 @@ Pick one contract (for example, start indexes plus `[]` for empty input, which i
 most callers expect) and make every new pattern-matching class follow it. An
 `IPatternMatcher` interface with `public static function run(string $text, string $pattern): array`
 would enforce it.
+
+`RabinKarpAlgorithm::run()` and `SundayAlgorithm::run()` add a third shape: the first match as an
+`int`, `-1` if there is none, and `0` for an empty pattern. For a pattern longer than the text,
+Rabin-Karp throws `RuntimeException` while Sunday returns `-1`.
 
 ---
 
@@ -145,7 +183,10 @@ the faster matchers are tested against.
 
 ---
 
-### 1.2 RabinKarpAlgorithm — ⏳ planned
+### 1.2 RabinKarpAlgorithm — ✅ implemented (no rolling hash yet)
+
+> The current `run(string $text, string $pattern): int` returns only the first match (or `-1`)
+> and rehashes every window, so it is O(n·m). The rest of this section describes the target version.
 
 **Idea.** Compare hashes instead of strings. Hash the pattern once, then compute the hash
 of each text window in O(1) using a *rolling hash*, and only compare characters when the
@@ -327,7 +368,14 @@ HorspoolAlgorithm::run(string $text, string $pattern): array
 
 ---
 
-### 1.7 SundayAlgorithm (Quick Search) — ⏳ planned
+### 1.7 SundayAlgorithm (Quick Search) — ✅ implemented (first match only, no shift table yet)
+
+`Zack\PhpDsAlgo\Algorithmes\Strings\SundayAlgorithm` (`src/Algorithmes/Strings/SundayAlgorithm.php`)
+
+> The current `run(string $string, string $pattern): int` returns only the first match (or `-1`;
+> `0` for an empty pattern) and rescans the pattern for each shift instead of using a
+> precomputed table. Each window therefore costs O(m): about O(n) when most shifts are
+> `m + 1`, O(n·m) worst case. The rest of this section describes the target version.
 
 **Idea.** Like Horspool, but on a mismatch look at the character **just after** the
 window (`text[i + m]`), since it will be inside the window after any shift.
@@ -551,7 +599,7 @@ UTF-8 input.
 
 ---
 
-### 3.2 JaroSimilarity — ⏳ planned
+### 3.2 JaroSimilarity — 🚧 unfinished
 
 **Definition.** A score in `[0, 1]` (1 = identical) designed for short strings such as
 names. It counts matching characters that are "close enough" and penalises transpositions.
@@ -781,37 +829,6 @@ BurrowsWheelerTransform::inverse(string $bwt, string $sentinel = '$'): string
 
 ---
 
-### 4.3 StringReversal — ⏳ planned
-
-**Idea.** Reverse the order of characters. Trivial in principle; the real content is
-**what counts as a character**.
-
-| Level | PHP approach | `"añb"` reversed |
-|---|---|---|
-| Bytes | `strrev($s)` | broken UTF-8 (the two bytes of `ñ` are swapped) |
-| Code points | `implode('', array_reverse(mb_str_split($s)))` | `"bña"` ✅ |
-| Grapheme clusters | `preg_split('/\X/u', $s, -1, PREG_SPLIT_NO_EMPTY)`, reverse, join | correct for emoji with modifiers and combining accents too |
-
-A decomposed `"n" + U+0303` (combining tilde) or a family emoji built from several
-code points is only kept intact at the grapheme level.
-
-**Also worth providing:** an in-place two-pointer swap over a character array (the
-classic interview version), reversing word order (`"hello world"` → `"world hello"`),
-and reversing each word in place.
-
-**Complexity.** O(n) time and space.
-
-**Suggested API.**
-
-```php
-StringReversal::reverseBytes(string $s): string
-StringReversal::reverse(string $s): string            // code points (UTF-8 safe)
-StringReversal::reverseGraphemes(string $s): string
-StringReversal::reverseWords(string $s): string
-```
-
----
-
 ## 5. Indexing
 
 These are data structures built once over a text or a word set and then queried many
@@ -995,12 +1012,4 @@ $sam->longestCommonSubstring('ananas'); // "anana"
 
 ## Suggested implementation order
 
-1. Settle the pattern-matching contract (return shape, empty-input behavior) — §"Inconsistency to resolve".
-2. `RabinKarpAlgorithm`, `ZAlgorithm` — small, and they reuse the shared matcher tests.
-3. `HorspoolAlgorithm`, `SundayAlgorithm`, then `BoyerMooreAlgorithm` (builds on the bad-character table).
-4. `ExpandAroundCenter`, then `ManachersAlgorithm` (tested against it).
-5. `HammingDistance`, `JaroSimilarity`, `JaroWinklerSimilarity`.
-6. `StringReversal` (`RunLengthEncoding` is done).
-7. `Trie`, then `AhoCorasickAlgorithm` (built on it).
-8. `SuffixArray` + LCP, then `BurrowsWheelerTransform` (via the suffix array).
-9. `SuffixAutomaton`, then `SuffixTree` last (largest and least needed).
+See the [Implementation map](#implementation-map) at the top of this file.

@@ -408,7 +408,8 @@ elements with `InvalidArgumentException`) — both 100% method/line covered.
 
 Done since this list was last updated: **KMP (Knuth-Morris-Pratt)**
 (`Zack\PhpDsAlgo\Algorithmes\Strings\KMP` — `calculateLspTable()` + `run()`,
-100% method/line coverage).
+100% method/line coverage), **Sunday (Quick Search)**
+(`Zack\PhpDsAlgo\Algorithmes\Strings\SundayAlgorithm` — `run()`, first match only).
 
 ### Backtracking
 - N-Queens

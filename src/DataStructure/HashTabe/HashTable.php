@@ -442,4 +442,23 @@ class HashTable implements IHashTable, IteratorAggregate, Countable
     {
         return $this->getSize();
     }
+
+    public function countOf(mixed $value): int
+    {
+        return 0;
+    }
+
+    public function deleteAll(mixed $value): int
+    {
+        return 0;
+    }
+
+    public function getOriginalIndexes(mixed $value): array
+    {
+        return [];
+    }
+
+    public function insertMany(iterable $values): void
+    {
+    }
 }

@@ -1,6 +1,8 @@
 <?php
 
 use Zack\PhpDsAlgo\Algorithmes\ArraySortAlgorythmes;
+use Zack\PhpDsAlgo\Algorithmes\Strings\JaroSimilarity;
+use Zack\PhpDsAlgo\Algorithmes\Strings\SundayAlgorithm;
 use Zack\PhpDsAlgo\DataStructure\LinkedList\Single\SingleLinkedList;
 
 require_once "vendor/autoload.php";
@@ -38,7 +40,7 @@ $data = [
     ],
 ];
 
-
+/* 
 $list = SingleLinkedList::of([1, 2, 3]);
 
 foreach ($list as $v) {
@@ -47,6 +49,10 @@ foreach ($list as $v) {
         $list->prepend(0);   // change made at the last value
     }
 }
+ */
+
+$index = SundayAlgorithm::run("ABCDEFGHI", "CDE");
+echo $index == -1 ? "nothing found " : "found at : " . $index . PHP_EOL;
 
 /* $graph = new Graph();
 $graph->buildFromAdjencyList($data);
